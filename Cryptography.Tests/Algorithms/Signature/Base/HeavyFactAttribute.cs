@@ -8,7 +8,7 @@ public sealed class HeavyFactAttribute : FactAttribute
             "CRYPTOGRAPHY_TESTS_INCLUDE_HEAVY");
         if (includeHeavyTests != "1")
         {
-            Skip = "Set CRYPTOGRAPHY_TESTS_INCLUDE_HEAVY=1 to run heavy RSA key-generation tests.";
+            Skip = "Set CRYPTOGRAPHY_TESTS_INCLUDE_HEAVY=1 to run computationally intensive cryptography tests.";
         }
     }
 }

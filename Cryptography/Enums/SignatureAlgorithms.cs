@@ -14,6 +14,36 @@ public enum SignatureAlgorithms
     MlDsa87,
     HashMlDsa87,
 
+    // FN-DSA (draft FIPS 206)
+    FnDsa512,
+    FnDsa1024,
+
+    // SLH-DSA
+    SlhDsaSha2128S,
+    SlhDsaShake128S,
+    SlhDsaSha2128F,
+    SlhDsaShake128F,
+    SlhDsaSha2192S,
+    SlhDsaShake192S,
+    SlhDsaSha2192F,
+    SlhDsaShake192F,
+    SlhDsaSha2256S,
+    SlhDsaShake256S,
+    SlhDsaSha2256F,
+    SlhDsaShake256F,
+    HashSlhDsaSha2128S,
+    HashSlhDsaShake128S,
+    HashSlhDsaSha2128F,
+    HashSlhDsaShake128F,
+    HashSlhDsaSha2192S,
+    HashSlhDsaShake192S,
+    HashSlhDsaSha2192F,
+    HashSlhDsaShake192F,
+    HashSlhDsaSha2256S,
+    HashSlhDsaShake256S,
+    HashSlhDsaSha2256F,
+    HashSlhDsaShake256F,
+
     // ECDSA - NIST P256
     EcdsaNistP256Sha256,
     EcdsaNistP256Sha384,

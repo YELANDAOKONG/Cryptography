@@ -313,6 +313,36 @@ public static class AlgorithmFactory
         SignatureAlgorithms.HashMlDsa65 => new HashMlDsa65(),
         SignatureAlgorithms.MlDsa87 => new MlDsa87(),
         SignatureAlgorithms.HashMlDsa87 => new HashMlDsa87(),
+
+        // FN-DSA
+        SignatureAlgorithms.FnDsa512 => new FnDsa512(),
+        SignatureAlgorithms.FnDsa1024 => new FnDsa1024(),
+
+        // SLH-DSA
+        SignatureAlgorithms.SlhDsaSha2128S => new SlhDsaSha2128S(),
+        SignatureAlgorithms.SlhDsaShake128S => new SlhDsaShake128S(),
+        SignatureAlgorithms.SlhDsaSha2128F => new SlhDsaSha2128F(),
+        SignatureAlgorithms.SlhDsaShake128F => new SlhDsaShake128F(),
+        SignatureAlgorithms.SlhDsaSha2192S => new SlhDsaSha2192S(),
+        SignatureAlgorithms.SlhDsaShake192S => new SlhDsaShake192S(),
+        SignatureAlgorithms.SlhDsaSha2192F => new SlhDsaSha2192F(),
+        SignatureAlgorithms.SlhDsaShake192F => new SlhDsaShake192F(),
+        SignatureAlgorithms.SlhDsaSha2256S => new SlhDsaSha2256S(),
+        SignatureAlgorithms.SlhDsaShake256S => new SlhDsaShake256S(),
+        SignatureAlgorithms.SlhDsaSha2256F => new SlhDsaSha2256F(),
+        SignatureAlgorithms.SlhDsaShake256F => new SlhDsaShake256F(),
+        SignatureAlgorithms.HashSlhDsaSha2128S => new HashSlhDsaSha2128S(),
+        SignatureAlgorithms.HashSlhDsaShake128S => new HashSlhDsaShake128S(),
+        SignatureAlgorithms.HashSlhDsaSha2128F => new HashSlhDsaSha2128F(),
+        SignatureAlgorithms.HashSlhDsaShake128F => new HashSlhDsaShake128F(),
+        SignatureAlgorithms.HashSlhDsaSha2192S => new HashSlhDsaSha2192S(),
+        SignatureAlgorithms.HashSlhDsaShake192S => new HashSlhDsaShake192S(),
+        SignatureAlgorithms.HashSlhDsaSha2192F => new HashSlhDsaSha2192F(),
+        SignatureAlgorithms.HashSlhDsaShake192F => new HashSlhDsaShake192F(),
+        SignatureAlgorithms.HashSlhDsaSha2256S => new HashSlhDsaSha2256S(),
+        SignatureAlgorithms.HashSlhDsaShake256S => new HashSlhDsaShake256S(),
+        SignatureAlgorithms.HashSlhDsaSha2256F => new HashSlhDsaSha2256F(),
+        SignatureAlgorithms.HashSlhDsaShake256F => new HashSlhDsaShake256F(),
         
         // ECDSA NIST P256
         SignatureAlgorithms.EcdsaNistP256Sha256 => new EcdsaNistP256Sha256(),

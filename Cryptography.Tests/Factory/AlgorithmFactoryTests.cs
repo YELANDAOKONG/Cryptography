@@ -98,4 +98,18 @@ public class AlgorithmFactoryTests
 
         Assert.Equal(EncryptionAlgorithms.Aes256Gcm, result);
     }
+
+    [Theory]
+    [InlineData(SignatureAlgorithms.FnDsa512, "FN-DSA-512")]
+    [InlineData(SignatureAlgorithms.FnDsa1024, "FN-DSA-1024")]
+    public void GetAlgorithmEnum_ShouldResolveFnDsaIdentifiers(
+        SignatureAlgorithms algorithm,
+        string identifier)
+    {
+        var result = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
+            AlgorithmType.Signature,
+            identifier);
+
+        Assert.Equal(algorithm, result);
+    }
 }

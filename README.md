@@ -33,7 +33,7 @@ dotnet add reference ../Cryptography/Cryptography.csproj
 | 摘要与 XOF | SHA-2、SHA-3、SHAKE、cSHAKE |
 | 对称加密 | AES-GCM/CBC、Twofish-GCM/CBC、Threefish-CBC、ChaCha20-Poly1305 |
 | 非对称加密 | RSA-2048/3072/4096 OAEP-SHA-256 |
-| 数字签名 | Ed25519、Ed448、ECDSA、RSA-PKCS#1 v1.5、RSA-PSS、ML-DSA |
+| 数字签名 | Ed25519、Ed448、ECDSA、RSA-PKCS#1 v1.5、RSA-PSS、ML-DSA、FN-DSA、SLH-DSA |
 | 密钥交换 | NIST/Brainpool/secp256k1 ECDH、X25519、X448 |
 | 密钥封装 | ML-KEM-512/768/1024 |
 | 编码 | Base64 |
@@ -242,7 +242,7 @@ public static class CertificateExample
 
 库本身只保存该字段，不隐式执行信任链验证。
 
-公钥使用 ASN.1 DER `SubjectPublicKeyInfo` 格式；私钥使用 ASN.1 DER `PrivateKeyInfo` 格式，并通过 `KeyId` 与公开的 `KeyMaterial` 关联。
+已定稿且底层库支持标准编码的公钥使用 ASN.1 DER `SubjectPublicKeyInfo`，私钥使用 ASN.1 DER `PrivateKeyInfo`，并通过 `KeyId` 与公开的 `KeyMaterial` 关联。FN-DSA 仍在标准化中，当前公钥为 Falcon 原始编码，私钥为本项目带版本和参数标记的内部封装；标准或底层实现更新后，其密钥编码可能变化。
 
 ## 接口划分
 
@@ -271,11 +271,12 @@ public static class CertificateExample
 - 不要在同一密钥下重复使用 GCM 或 ChaCha20-Poly1305 Nonce。
 - RSA-OAEP 的输入长度受 `MaxPlaintextSizeBytes` 限制。
 - RSA-1024 签名套件仅为兼容旧数据保留，不应用于新系统。新应用至少使用 RSA-2048。
+- FN-DSA 基于当前 Falcon 实现，但 FIPS 206 尚未定稿，应视为实验性功能，不要把当前密钥编码当作稳定的跨实现交换格式。
 - 私钥、密码、派生密钥和共享秘密使用完毕后，应尽快通过 `CryptographicOperations.ZeroMemory` 清除。
 - 不要把示例中的内存存储方式直接当作生产密钥管理方案；生产环境应结合经过评估的密钥库或硬件安全模块。
 - 本项目不代表已通过独立密码学审计、FIPS 认证或其他合规认证。
 
-RSA 选型可参考 [RFC 8017](https://www.rfc-editor.org/info/rfc8017/)；密钥长度迁移可参考 [NIST SP 800-131A Rev. 2](https://csrc.nist.gov/pubs/sp/800/131/a/r2/final)。
+RSA 选型可参考 [RFC 8017](https://www.rfc-editor.org/info/rfc8017/)；密钥长度迁移可参考 [NIST SP 800-131A Rev. 2](https://csrc.nist.gov/pubs/sp/800/131/a/r2/final)。SLH-DSA 以 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) 为准；FN-DSA 的标准化状态可参考 NIST 的 [FIPS 206: FN-DSA (Falcon)](https://csrc.nist.gov/Presentations/2025/fips-206-fn-dsa-falcon) 说明。
 
 ## 构建与测试
 
@@ -284,13 +285,13 @@ dotnet build Cryptography.sln
 dotnet test Cryptography.sln
 ```
 
-3072/4096/8192 位 RSA 签名测试默认标记为重型测试并跳过。可显式启用：
+3072/4096/8192 位 RSA 签名及完整 SLH-DSA 参数集往返测试默认标记为重型测试并跳过。可显式启用：
 
 ```shell
 CRYPTOGRAPHY_TESTS_INCLUDE_HEAVY=1 dotnet test Cryptography.sln
 ```
 
-普通测试中出现的 `Skipped` 表示重型 RSA 测试未启用，不代表测试失败。
+普通测试中出现的 `Skipped` 表示计算密集型测试未启用，不代表测试失败。
 
 ## 项目边界
 
