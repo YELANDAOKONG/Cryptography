@@ -35,11 +35,6 @@ public class CertificateSignature
     public SignatureAlgorithms Algorithm { get; set; }
 
     /// <summary>
-    /// The digest algorithm used before signing (e.g., Sha512).
-    /// </summary>
-    public DigestAlgorithms Digest { get; set; }
-
-    /// <summary>
     /// The raw binary signature data.
     /// </summary>
     public byte[] SignatureData { get; set; } = [];
@@ -47,10 +42,10 @@ public class CertificateSignature
     /// <summary>
     /// When this signature was created.
     /// </summary>
-    public DateTime CreationTime { get; set; } = DateTime.UtcNow;
+    public DateTimeOffset CreationTime { get; set; } = DateTimeOffset.UtcNow;
 
     /// <summary>
     /// When this signature expires (if applicable).
     /// </summary>
-    public DateTime? ExpirationTime { get; set; }
+    public DateTimeOffset? ExpirationTime { get; set; }
 }

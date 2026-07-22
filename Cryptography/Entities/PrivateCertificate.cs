@@ -1,5 +1,3 @@
-using Cryptography.Entities;
-
 namespace Cryptography.Entities;
 
 /// <summary>
@@ -30,8 +28,12 @@ public class PrivateCertificate
     /// </summary>
     public PrivateKeyStorage? FindKey(Guid keyId)
     {
-        if (MasterKey.KeyId == keyId) return MasterKey;
-        return SubKeys.FirstOrDefault(k => k.KeyId == keyId);
+        if (MasterKey.KeyId == keyId)
+        {
+            return MasterKey;
+        }
+
+        return SubKeys.FirstOrDefault(key => key.KeyId == keyId);
     }
     
     /// <summary>
@@ -39,11 +41,29 @@ public class PrivateCertificate
     /// </summary>
     public bool Matches(Certificate publicCert)
     {
-        if (CertificateId != publicCert.Serial) return false;
-        if (MasterKey.KeyId != publicCert.MasterKey.KeyId) return false;
-        
-        // Note: It is valid for a PrivateCertificate to allow a subset of subkeys 
-        // (e.g., stripped keys), so we don't necessarily enforce count equality.
-        return true; 
+        ArgumentNullException.ThrowIfNull(publicCert);
+
+        if (MasterKey is null
+            || SubKeys is null
+            || publicCert.MasterKey is null
+            || publicCert.SubKeys is null
+            || SubKeys.Any(key => key is null)
+            || publicCert.SubKeys.Any(key => key is null)
+            || CertificateId != publicCert.Serial
+            || MasterKey.KeyId == Guid.Empty
+            || MasterKey.KeyId != publicCert.MasterKey.KeyId)
+        {
+            return false;
+        }
+
+        var publicSubKeyIds = publicCert.SubKeys.Select(key => key.KeyId).ToHashSet();
+        var privateSubKeyIds = new HashSet<Guid>();
+
+        // A private certificate may intentionally contain only a subset of the
+        // public subkeys, but every stored private key must map uniquely.
+        return SubKeys.All(key =>
+            key.KeyId != Guid.Empty
+            && publicSubKeyIds.Contains(key.KeyId)
+            && privateSubKeyIds.Add(key.KeyId));
     }
 }

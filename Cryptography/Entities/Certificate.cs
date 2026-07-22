@@ -1,4 +1,3 @@
-using Cryptography.Entities;
 using Cryptography.Enums;
 
 namespace Cryptography.Entities;
@@ -11,8 +10,8 @@ public class Certificate
     public long Version { get; set; } = 1;
 
     /// <summary>
-    /// Controls the permitted certificate-chain depth. A value of -1 disables
-    /// chain-depth validation.
+    /// Maximum number of subordinate certificates permitted below this
+    /// certificate in a validated chain. A value of -1 disables this check.
     /// </summary>
     public long Level { get; set; } = -1;
 
@@ -77,15 +76,15 @@ public class Certificate
     /// <summary>
     /// When this certificate becomes valid.
     /// </summary>
-    public DateTime ValidFrom { get; set; } = DateTime.UtcNow;
+    public DateTimeOffset ValidFrom { get; set; } = DateTimeOffset.UtcNow;
 
     /// <summary>
     /// When this certificate expires.
     /// </summary>
-    public DateTime ValidTo { get; set; } = DateTime.UtcNow.AddYears(2);
+    public DateTimeOffset ValidTo { get; set; } = DateTimeOffset.UtcNow.AddYears(2);
     
     /// <summary>
-    /// The fingerprint of the public key (e.g. SHA-256 hash of the public key bytes).
+    /// The fingerprint of the canonical unsigned certificate payload.
     /// </summary>
     public byte[] Fingerprint { get; set; } = [];
 
@@ -99,8 +98,12 @@ public class Certificate
     /// </summary>
     public KeyMaterial? FindKey(Guid keyId)
     {
-        if (MasterKey.KeyId == keyId) return MasterKey;
-        return SubKeys.FirstOrDefault(k => k.KeyId == keyId);
+        if (MasterKey.KeyId == keyId)
+        {
+            return MasterKey;
+        }
+
+        return SubKeys.FirstOrDefault(key => key.KeyId == keyId);
     }
 
     /// <summary>
@@ -125,5 +128,8 @@ public class Certificate
     /// <summary>
     /// Checks if this certificate is currently valid (not expired).
     /// </summary>
-    public bool IsValid => ValidFrom <= DateTime.UtcNow && ValidTo >= DateTime.UtcNow;
+    public bool IsValid => IsValidAt(DateTimeOffset.UtcNow);
+
+    public bool IsValidAt(DateTimeOffset validationTime) =>
+        ValidFrom <= validationTime && ValidTo >= validationTime;
 }

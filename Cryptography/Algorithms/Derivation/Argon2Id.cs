@@ -48,6 +48,12 @@ public class Argon2Id : IPasswordDerivationAlgorithm
 
     public string Identifier => "ARGON2ID";
 
+    public int Iterations => _iterations;
+
+    public int MemorySizeKiB => _memory;
+
+    public int Parallelism => _parallelism;
+
     public int DefaultSaltSizeBytes => 16;
 
     public byte[] GenerateSalt() => GenerateSalt(DefaultSaltSizeBytes);

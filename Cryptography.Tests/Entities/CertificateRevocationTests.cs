@@ -26,8 +26,7 @@ public class CertificateRevocationTests
         {
             CertificateSerial = Guid.NewGuid(),
             Reason = RevocationReason.KeyCompromised,
-            Explanation = "Key leaked",
-            RevokerKeyId = Guid.NewGuid()
+            Explanation = "Key leaked"
         };
 
         Assert.Equal(SignatureType.Revocation, revocation.RevocationSignature.Type);
@@ -41,7 +40,7 @@ public class CertificateRevocationTests
         var id = Guid.NewGuid();
         var serial = Guid.NewGuid();
         var keyId = Guid.NewGuid();
-        var time = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var time = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
         var revocation = new CertificateRevocation
         {
@@ -50,8 +49,13 @@ public class CertificateRevocationTests
             Reason = RevocationReason.Superseded,
             Explanation = "Replaced by new certificate",
             RevocationTime = time,
-            RevokerKeyId = keyId,
-            RevokerFingerprint = [0x01, 0x02, 0x03]
+            TargetKeyId = keyId,
+            RevocationSignature = new CertificateSignature
+            {
+                Type = SignatureType.Revocation,
+                IssuerKeyId = keyId,
+                IssuerFingerprint = [0x01, 0x02, 0x03]
+            }
         };
 
         Assert.Equal(id, revocation.Id);
@@ -59,7 +63,8 @@ public class CertificateRevocationTests
         Assert.Equal(RevocationReason.Superseded, revocation.Reason);
         Assert.Equal("Replaced by new certificate", revocation.Explanation);
         Assert.Equal(time, revocation.RevocationTime);
-        Assert.Equal(keyId, revocation.RevokerKeyId);
-        Assert.Equal([0x01, 0x02, 0x03], revocation.RevokerFingerprint);
+        Assert.Equal(keyId, revocation.TargetKeyId);
+        Assert.Equal(keyId, revocation.RevocationSignature.IssuerKeyId);
+        Assert.Equal([0x01, 0x02, 0x03], revocation.RevocationSignature.IssuerFingerprint);
     }
 }

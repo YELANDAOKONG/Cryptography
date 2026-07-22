@@ -45,6 +45,12 @@ public class Scrypt : IPasswordDerivationAlgorithm
 
     public string Identifier => "SCRYPT";
 
+    public int Cost => _n;
+
+    public int BlockSize => _r;
+
+    public int Parallelism => _p;
+
     public int DefaultSaltSizeBytes => 32;
 
     public byte[] GenerateSalt() => GenerateSalt(DefaultSaltSizeBytes);

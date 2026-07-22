@@ -1,4 +1,3 @@
-using Cryptography.Entities;
 using Cryptography.Enums;
 
 namespace Cryptography.Entities;
@@ -16,6 +15,12 @@ public class CertificateRevocation
     public Guid CertificateSerial { get; set; }
 
     /// <summary>
+    /// Optionally identifies a single key within the certificate. A null value
+    /// revokes the entire certificate.
+    /// </summary>
+    public Guid? TargetKeyId { get; set; }
+
+    /// <summary>
     /// The reason for revocation.
     /// </summary>
     public RevocationReason Reason { get; set; }
@@ -28,17 +33,7 @@ public class CertificateRevocation
     /// <summary>
     /// When this revocation was created.
     /// </summary>
-    public DateTime RevocationTime { get; set; } = DateTime.UtcNow;
-
-    /// <summary>
-    /// The KeyId of the key that authorized this revocation.
-    /// </summary>
-    public Guid RevokerKeyId { get; set; }
-
-    /// <summary>
-    /// The fingerprint of the revoker's certificate (optional).
-    /// </summary>
-    public byte[]? RevokerFingerprint { get; set; }
+    public DateTimeOffset RevocationTime { get; set; } = DateTimeOffset.UtcNow;
 
     /// <summary>
     /// The cryptographic signature proving the revocation authority.

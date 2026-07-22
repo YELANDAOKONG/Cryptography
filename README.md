@@ -161,7 +161,7 @@ public static class FactoryExample
 
 ## 私钥包装与子密钥解密
 
-`KeyWrapper` 使用密码 KDF 和 AEAD 保护 `PrivateKeyStorage`。新封装只接受认证加密；为兼容已有数据，解密仍能读取使用 CBC 保存的旧数据。
+`KeyWrapper` 使用密码 KDF 和 AEAD 保护 `PrivateKeyStorage`。新写入的信封格式为版本 1，只接受认证加密，并把 `KeyId`、算法标识、KDF 参数、Salt 和 Nonce 全部纳入认证数据。KDF 参数会随信封保存，解密不依赖库未来版本的默认值。
 
 ```csharp
 using Cryptography.Entities;
@@ -197,6 +197,8 @@ public static class KeyWrapperExample
 
 `KeyWrapper.DecryptAll` 会先解密全部加密密钥，再统一更新 `PrivateCertificate`。任一主密钥或子密钥解密失败时，不会留下部分解密状态。
 
+版本 0 是未认证元数据的旧格式，可能包含 CBC。为避免格式降级，普通 `Decrypt` 和 `DecryptAll` 默认拒绝它；只有迁移可信旧数据时才应显式传入 `allowLegacyFormat: true`，解密后应立即重新封装成版本 1。解密器也会限制外部信封中的 KDF 成本参数，避免畸形数据触发无界资源消耗。
+
 密码包装支持以下 `IPasswordDerivationAlgorithm`：
 
 - Argon2id
@@ -205,9 +207,9 @@ public static class KeyWrapperExample
 
 HKDF 和 KMAC-KDF 属于普通密钥派生算法，不接受人类密码作为直接用途，因此不能用于 `KeyWrapper`。
 
-## 证书数据结构
+## 证书与密钥基础工具
 
-`Certificate` 是数据结构，不会自动生成签名或验证证书链。
+`Certificate`、`CertificateSignature`、`CertificateRevocation`、`CertificateChain` 和 `PrivateCertificate` 只描述数据。库不生成身份、不建立 CA，也不替调用者选择信任根；它提供确定性编码、指纹、签名、撤销和显式证书链验证这些可组合的基础操作。
 
 ```csharp
 using Cryptography.Entities;
@@ -238,9 +240,45 @@ public static class CertificateExample
 `Level` 为 `long`：
 
 - `-1`：不执行证书链深度限制。
-- 非负值：由上层证书链验证策略解释为允许的链深度。
+- 非负值：该证书之下最多允许的下级证书数量。链按目标证书到根证书排列，因此索引为 `i` 的证书在 `Level >= 0` 时必须满足 `i <= Level`。
 
-库本身只保存该字段，不隐式执行信任链验证。
+`CertificateChainValidator.Validate` 会执行该限制。验证时必须由调用者显式传入可信根；链尾只需与该信任锚的规范化指纹匹配，不要求自签名。验证器同时检查每张证书的有效期、字段、密钥用途、指纹、相邻签名和相关撤销记录。撤销签名必须来自目标证书自身或其直接签发者。
+
+主要基础 API：
+
+- `CertificateSerializer`、`CertificateChainSerializer`、`CertificateRevocationSerializer`、`PrivateCertificateSerializer`：带版本、严格拒绝尾随数据的确定性二进制编码。
+- `KeyMaterialTools`、`CertificateFingerprint`：计算、更新和固定时间验证指纹。
+- `CertificateSignatureTools`、`CertificateRevocationTools`：生成和验证规范化载荷上的签名。
+- `CertificateValidator`、`PrivateCertificateValidator`、`CertificateChainValidator`：返回包含稳定错误码的 `ValidationResult`。
+- `KeyPairValidator`：通过签名、密钥交换、KEM 或非对称加密操作验证公私钥是否配对。
+
+签发证书仍由应用组织，但最小签名与验证过程如下：
+
+```csharp
+var signature = CertificateSignatureTools.Create(
+    leafCertificate,
+    issuerCertificate,
+    issuerCertificate.MasterKey.KeyId,
+    issuerPrivateKey);
+leafCertificate.Signatures.Add(signature);
+
+var chain = new CertificateChain
+{
+    Certificates = [leafCertificate, issuerCertificate]
+};
+
+var result = CertificateChainValidator.Validate(
+    chain,
+    trustedRoot: issuerCertificate,
+    revocations);
+if (!result.IsValid)
+{
+    throw new InvalidOperationException(
+        string.Join(Environment.NewLine, result.Errors));
+}
+```
+
+证书指纹覆盖不含签名集合的规范化证书载荷；证书签名覆盖该载荷及签名元数据。改变主体、有效期、`Level`、公钥、用途或扩展都会使原指纹或签名失效。
 
 已定稿且底层库支持标准编码的公钥使用 ASN.1 DER `SubjectPublicKeyInfo`，私钥使用 ASN.1 DER `PrivateKeyInfo`，并通过 `KeyId` 与公开的 `KeyMaterial` 关联。FN-DSA 仍在标准化中，当前公钥为 Falcon 原始编码，私钥为本项目带版本和参数标记的内部封装；标准或底层实现更新后，其密钥编码可能变化。
 
@@ -274,6 +312,7 @@ public static class CertificateExample
 - FN-DSA 基于当前 Falcon 实现，但 FIPS 206 尚未定稿，应视为实验性功能，不要把当前密钥编码当作稳定的跨实现交换格式。
 - 私钥、密码、派生密钥和共享秘密使用完毕后，应尽快通过 `CryptographicOperations.ZeroMemory` 清除。
 - 不要把示例中的内存存储方式直接当作生产密钥管理方案；生产环境应结合经过评估的密钥库或硬件安全模块。
+- `ValidationResult.IsValid` 只说明数据通过本库的基础密码学检查；应用仍需决定信任锚、名称约束、用途策略和授权结果。
 - 本项目不代表已通过独立密码学审计、FIPS 认证或其他合规认证。
 
 RSA 选型可参考 [RFC 8017](https://www.rfc-editor.org/info/rfc8017/)；密钥长度迁移可参考 [NIST SP 800-131A Rev. 2](https://csrc.nist.gov/pubs/sp/800/131/a/r2/final)。SLH-DSA 以 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) 为准；FN-DSA 的标准化状态可参考 NIST 的 [FIPS 206: FN-DSA (Falcon)](https://csrc.nist.gov/Presentations/2025/fips-206-fn-dsa-falcon) 说明。
@@ -300,12 +339,13 @@ CRYPTOGRAPHY_TESTS_INCLUDE_HEAVY=1 dotnet test Cryptography.sln
 - 密码算法实现的统一封装。
 - 算法枚举、字符串标识和工厂。
 - 证书、公私钥、签名、吊销和证书链数据结构。
-- 私钥包装与基础解密工具。
+- 确定性序列化、指纹、签名、撤销、显式证书链验证和公私钥配对检查。
+- 私钥包装、单个密钥解密和事务性批量解密工具。
 
 本项目不提供：
 
 - 自签名证书生成器。
 - 自动证书签发或 CA 工作流。
 - 隐式信任根管理。
-- 自动证书链验证或业务授权策略。
+- 证书链发现、自动信任决策或业务授权策略。
 - 生产级密钥托管服务。

@@ -16,7 +16,13 @@ public class PrivateKeyStorage
     /// <summary>
     /// When this private key was last accessed or modified.
     /// </summary>
-    public DateTime LastAccessed { get; set; } = DateTime.UtcNow;
+    public DateTimeOffset LastAccessed { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Version of the authenticated private-key envelope. Version zero denotes
+    /// the legacy format that did not authenticate metadata.
+    /// </summary>
+    public int FormatVersion { get; set; }
 
     /// <summary>
     /// Indicates whether the KeyData is currently encrypted.
@@ -44,6 +50,11 @@ public class PrivateKeyStorage
     public DerivationAlgorithms KdfAlgorithm { get; set; } = DerivationAlgorithms.Argon2Id;
 
     /// <summary>
+    /// Algorithm-specific KDF cost parameters required to reproduce the wrapping key.
+    /// </summary>
+    public Dictionary<string, long> KdfParameters { get; set; } = new();
+
+    /// <summary>
     /// The Initialization Vector (IV) or Nonce used for encryption.
     /// </summary>
     public byte[] Iv { get; set; } = [];
@@ -58,13 +69,4 @@ public class PrivateKeyStorage
     /// </summary>
     public byte[]? Tag { get; set; }
 
-    // /// <summary>
-    // /// Iterations count for the KDF.
-    // /// </summary>
-    // public int KdfIterations { get; set; } = 3;
-    //
-    // /// <summary>
-    // /// Memory size (in KB) for memory-hard KDFs like Argon2/Scrypt.
-    // /// </summary>
-    // public int KdfMemorySize { get; set; } = 65536;
 }

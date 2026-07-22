@@ -26,6 +26,8 @@ public class KeyWrapperTests
         Assert.NotEqual(plaintext, storage.KeyData);
         Assert.NotEmpty(storage.Salt);
         Assert.NotEmpty(storage.Iv);
+        Assert.Equal(1, storage.FormatVersion);
+        Assert.NotEmpty(storage.KdfParameters);
 
         var decrypted = KeyWrapper.Decrypt(storage, password);
 
@@ -110,16 +112,13 @@ public class KeyWrapperTests
     }
 
     [Fact]
-    public void Encrypt_WithEmptyPlaintext_ShouldRoundTrip()
+    public void Encrypt_WithEmptyPlaintext_ShouldThrow()
     {
         var storage = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
         var plaintext = Array.Empty<byte>();
 
-        KeyWrapper.Encrypt(storage, plaintext, CreatePassword());
-
-        var decrypted = KeyWrapper.Decrypt(storage, CreatePassword());
-
-        Assert.Equal(plaintext, decrypted);
+        Assert.Throws<ArgumentException>(() =>
+            KeyWrapper.Encrypt(storage, plaintext, CreatePassword()));
     }
 
     [Fact]
@@ -235,5 +234,92 @@ public class KeyWrapperTests
     {
         Assert.Throws<ArgumentNullException>(() =>
             KeyWrapper.Decrypt(null!, CreatePassword()));
+    }
+
+    [Fact]
+    public void Decrypt_AfterKeyIdTampering_ShouldThrow()
+    {
+        var storage = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+        KeyWrapper.Encrypt(storage, CreatePlaintextKey(), CreatePassword());
+        storage.KeyId = Guid.NewGuid();
+
+        Assert.ThrowsAny<CryptographicException>(() =>
+            KeyWrapper.Decrypt(storage, CreatePassword()));
+    }
+
+    [Fact]
+    public void Decrypt_AfterKdfParameterTampering_ShouldThrow()
+    {
+        var storage = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+        KeyWrapper.Encrypt(storage, CreatePlaintextKey(), CreatePassword());
+        storage.KdfParameters[PasswordDerivationParameterNames.Iterations]++;
+
+        Assert.ThrowsAny<CryptographicException>(() =>
+            KeyWrapper.Decrypt(storage, CreatePassword()));
+    }
+
+    [Fact]
+    public void Decrypt_AfterEnvelopeDowngrade_ShouldRequireLegacyOptIn()
+    {
+        var storage = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+        KeyWrapper.Encrypt(storage, CreatePlaintextKey(), CreatePassword());
+        storage.FormatVersion = 0;
+        storage.EncryptionAlgorithm = EncryptionAlgorithms.Aes256Cbc;
+
+        Assert.ThrowsAny<CryptographicException>(() =>
+            KeyWrapper.Decrypt(storage, CreatePassword()));
+    }
+
+    [Fact]
+    public void Decrypt_WithLegacyEnvelopeOptIn_ShouldRoundTrip()
+    {
+        var plaintext = CreatePlaintextKey();
+        var password = CreatePassword();
+        var derivation = (IPasswordDerivationAlgorithm)AlgorithmFactory.GetAlgorithm(
+            AlgorithmType.Derivation,
+            DerivationAlgorithms.Pbkdf2Sha256);
+        var encryption = (ICbcEncryptionAlgorithm)AlgorithmFactory.GetAlgorithm(
+            AlgorithmType.Encryption,
+            EncryptionAlgorithms.Aes256Cbc);
+        var salt = derivation.GenerateSalt();
+        var wrappingKey = derivation.DeriveKey(password, salt, encryption.KeySizeBytes);
+
+        try
+        {
+            var encrypted = encryption.Encrypt(plaintext, wrappingKey);
+            var storage = new PrivateKeyStorage
+            {
+                KeyId = Guid.NewGuid(),
+                FormatVersion = 0,
+                IsEncrypted = true,
+                KeyData = encrypted.CipherText,
+                EncryptionAlgorithm = EncryptionAlgorithms.Aes256Cbc,
+                KdfAlgorithm = DerivationAlgorithms.Pbkdf2Sha256,
+                Salt = salt,
+                Iv = encrypted.Iv
+            };
+
+            Assert.ThrowsAny<CryptographicException>(() =>
+                KeyWrapper.Decrypt(storage, password));
+            Assert.Equal(
+                plaintext,
+                KeyWrapper.Decrypt(storage, password, allowLegacyFormat: true));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(wrappingKey);
+            CryptographicOperations.ZeroMemory(password);
+        }
+    }
+
+    [Fact]
+    public void Decrypt_WithExcessiveKdfCost_ShouldRejectBeforeDerivation()
+    {
+        var storage = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+        KeyWrapper.Encrypt(storage, CreatePlaintextKey(), CreatePassword());
+        storage.KdfParameters[PasswordDerivationParameterNames.MemorySizeKiB] = long.MaxValue;
+
+        Assert.ThrowsAny<CryptographicException>(() =>
+            KeyWrapper.Decrypt(storage, CreatePassword()));
     }
 }

@@ -30,7 +30,7 @@ public class KeyMaterial
     /// <summary>
     /// The creation time of the key pair.
     /// </summary>
-    public DateTime CreationTime { get; set; } = DateTime.UtcNow;
+    public DateTimeOffset CreationTime { get; set; } = DateTimeOffset.UtcNow;
 
     /// <summary>
     /// The category of the algorithm (Signature, Exchange, Encapsulation).
@@ -48,7 +48,7 @@ public class KeyMaterial
     public KeyUsage Usage { get; set; } = KeyUsage.None;
 
     /// <summary>
-    /// The public key data in ASN.1 DER SubjectPublicKeyInfo format.
+    /// The public key data in the encoding defined by the selected algorithm.
     /// </summary>
     public byte[] PublicKey { get; set; } = [];
     

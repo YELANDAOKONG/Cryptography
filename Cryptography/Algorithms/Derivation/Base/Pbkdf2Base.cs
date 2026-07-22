@@ -28,6 +28,8 @@ public abstract class Pbkdf2Base : IPasswordDerivationAlgorithm
 
     public string Identifier => _identifier;
 
+    public int Iterations => _iterations;
+
     public int DefaultSaltSizeBytes => 32;
 
     public byte[] GenerateSalt() => GenerateSalt(DefaultSaltSizeBytes);
