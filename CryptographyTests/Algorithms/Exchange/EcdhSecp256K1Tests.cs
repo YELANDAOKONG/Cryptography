@@ -1,9 +1,0 @@
-using Cryptography.Algorithms.Exchange;
-using CryptographyTests.Algorithms.Exchange.Base;
-
-namespace CryptographyTests.Algorithms.Exchange;
-
-public class EcdhSecp256K1Tests : ExchangeAlgorithmTestBase<EcdhSecp256K1>
-{
-    protected override string ExpectedIdentifier => "ECDH-SECP256K1";
-}
