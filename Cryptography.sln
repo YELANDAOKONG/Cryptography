@@ -1,0 +1,22 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cryptography", "Cryptography\Cryptography.csproj", "{FEFB5DD8-93DA-45A9-B4B4-12497545C39D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CryptographyTests", "CryptographyTests\CryptographyTests.csproj", "{D823EAA8-D85F-4DB9-9F4B-AACE4E4132E5}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{FEFB5DD8-93DA-45A9-B4B4-12497545C39D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FEFB5DD8-93DA-45A9-B4B4-12497545C39D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FEFB5DD8-93DA-45A9-B4B4-12497545C39D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FEFB5DD8-93DA-45A9-B4B4-12497545C39D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D823EAA8-D85F-4DB9-9F4B-AACE4E4132E5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D823EAA8-D85F-4DB9-9F4B-AACE4E4132E5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D823EAA8-D85F-4DB9-9F4B-AACE4E4132E5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D823EAA8-D85F-4DB9-9F4B-AACE4E4132E5}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

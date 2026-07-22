@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+      <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+      <PackageReference Include="Newtonsoft.Json.Bson" Version="1.0.3" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="Data\" />
+      <Folder Include="Exceptions\" />
+      <Folder Include="Helpers\Derivation\" />
+      <Folder Include="Helpers\Digest\" />
+      <Folder Include="Helpers\Encapsulation\" />
+      <Folder Include="Helpers\Encoding\" />
+      <Folder Include="Helpers\Encryption\" />
+      <Folder Include="Helpers\Exchange\" />
+      <Folder Include="Helpers\Signature\" />
+      <Folder Include="Structures\" />
+    </ItemGroup>
+
+</Project>

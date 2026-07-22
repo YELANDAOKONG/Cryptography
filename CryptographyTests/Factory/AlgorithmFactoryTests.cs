@@ -1,0 +1,93 @@
+using Cryptography.Enums;
+using Cryptography.Factory;
+using Cryptography.Models;
+
+namespace CryptographyTests.Factory;
+
+public class AlgorithmFactoryTests
+{
+    [Fact]
+    public void GetAlgorithmEnum_WithValidIdentifier_ShouldReturnEnum()
+    {
+        var result = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Signature, "ED25519");
+
+        Assert.IsType<SignatureAlgorithms>(result);
+        Assert.Equal(SignatureAlgorithms.Ed25519, (SignatureAlgorithms)result);
+    }
+
+    [Fact]
+    public void GetAlgorithmEnum_Generic_WithValidIdentifier_ShouldReturnTypedEnum()
+    {
+        var result = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
+            AlgorithmType.Signature, "ED25519");
+
+        Assert.Equal(SignatureAlgorithms.Ed25519, result);
+    }
+
+    [Fact]
+    public void GetAlgorithmEnum_WithInvalidIdentifier_ShouldThrow()
+    {
+        Assert.Throws<NotSupportedException>(() =>
+            AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Signature, "NONEXISTENT"));
+    }
+
+    [Fact]
+    public void GetAlgorithmEnum_Generic_WithInvalidIdentifier_ShouldThrow()
+    {
+        Assert.Throws<NotSupportedException>(() =>
+            AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
+                AlgorithmType.Signature, "NONEXISTENT"));
+    }
+
+    [Fact]
+    public void GetAlgorithmEnum_WithEmptyIdentifier_ShouldThrow()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Signature, ""));
+    }
+
+    [Fact]
+    public void GetAlgorithmEnum_ShouldSupportAllAlgorithmTypes()
+    {
+        // Signature
+        var sig = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Signature, "ED448");
+        Assert.Equal(SignatureAlgorithms.Ed448, (SignatureAlgorithms)sig);
+
+        // Encryption
+        var enc = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Encryption, "AES-256-GCM");
+        Assert.Equal(EncryptionAlgorithms.Aes256Gcm, (EncryptionAlgorithms)enc);
+
+        // Digest
+        var digest = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Digest, "SHA-256");
+        Assert.Equal(DigestAlgorithms.Sha256, (DigestAlgorithms)digest);
+
+        // Derivation
+        var kdf = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Derivation, "ARGON2ID");
+        Assert.Equal(DerivationAlgorithms.Argon2Id, (DerivationAlgorithms)kdf);
+
+        // Exchange
+        var exch = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Exchange, "X25519");
+        Assert.Equal(ExchangeAlgorithms.X25519, (ExchangeAlgorithms)exch);
+
+        // Encapsulation
+        var kem = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Encapsulation, "ML-KEM-768");
+        Assert.Equal(EncapsulationAlgorithms.MlKem768, (EncapsulationAlgorithms)kem);
+
+        // Authentication
+        var auth = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Authentication, "HMAC/SHA-256");
+        Assert.Equal(AuthenticationAlgorithms.HmacSha256, (AuthenticationAlgorithms)auth);
+
+        // Encoding
+        var encd = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Encoding, "BASE64");
+        Assert.Equal(EncodingAlgorithms.Base64, (EncodingAlgorithms)encd);
+    }
+
+    [Fact]
+    public void GetAlgorithmEnum_ShouldResolveEncryptionIdentifier()
+    {
+        var result = AlgorithmFactory.GetAlgorithmEnum<EncryptionAlgorithms>(
+            AlgorithmType.Encryption, "AES-256-GCM");
+
+        Assert.Equal(EncryptionAlgorithms.Aes256Gcm, result);
+    }
+}

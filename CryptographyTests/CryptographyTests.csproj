@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.5.1" />
+        <PackageReference Include="xunit" Version="2.9.3" />
+        <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="coverlet.collector" Version="10.0.0">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\Cryptography\Cryptography.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="Algorithms\Authentication\Base\" />
+      <Folder Include="Data\" />
+      <Folder Include="Exceptions\" />
+      <Folder Include="Helpers\Derivation\" />
+      <Folder Include="Helpers\Digest\" />
+      <Folder Include="Helpers\Encapsulation\" />
+      <Folder Include="Helpers\Encoding\" />
+      <Folder Include="Helpers\Encryption\" />
+      <Folder Include="Helpers\Exchange\" />
+      <Folder Include="Helpers\Signature\" />
+      <Folder Include="Interfaces\" />
+      <Folder Include="Models\Classes\" />
+      <Folder Include="Models\Structs\" />
+      <Folder Include="Structures\" />
+      <Folder Include="Utilities\" />
+    </ItemGroup>
+
+</Project>
