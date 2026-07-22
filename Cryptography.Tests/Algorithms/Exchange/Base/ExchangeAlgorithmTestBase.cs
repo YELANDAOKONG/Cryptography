@@ -33,21 +33,21 @@ public abstract class ExchangeAlgorithmTestBase<T> where T : IExchangeAlgorithm,
         // Arrange
         // Alice generates her key pair
         var (alicePublic, alicePrivate) = Algorithm.GenerateKeyPair();
-        
+
         // Bob generates his key pair
         var (bobPublic, bobPrivate) = Algorithm.GenerateKeyPair();
 
         // Act
         // Alice calculates secret using Bob's public key
         var aliceSecret = Algorithm.DeriveSharedSecret(alicePrivate, bobPublic);
-        
+
         // Bob calculates secret using Alice's public key
         var bobSecret = Algorithm.DeriveSharedSecret(bobPrivate, alicePublic);
 
         // Assert
         Assert.NotNull(aliceSecret);
         Assert.NotEmpty(aliceSecret);
-        
+
         // The core property of Diffie-Hellman: Secrets must match
         Assert.Equal(aliceSecret, bobSecret);
     }
@@ -62,18 +62,12 @@ public abstract class ExchangeAlgorithmTestBase<T> where T : IExchangeAlgorithm,
     }
 
     [Fact]
-    public void DeriveSharedSecret_WithInvalidPublicKey_ShouldThrowException()
+    public void DeriveSharedSecret_WithInvalidPublicKey_ShouldThrow()
     {
         var (_, priv) = Algorithm.GenerateKeyPair();
         var invalidPub = new byte[32];
-        
-        try
-        {
-            Algorithm.DeriveSharedSecret(priv, invalidPub);
-        }
-        catch (Exception ex)
-        {
-            Assert.True(ex is ArgumentException || ex is InvalidOperationException || ex.GetType().Name.Contains("Exception"));
-        }
+
+        Assert.ThrowsAny<Exception>(() =>
+            Algorithm.DeriveSharedSecret(priv, invalidPub));
     }
 }

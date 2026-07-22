@@ -41,7 +41,7 @@ public class KeyWrapperTests
 
         KeyWrapper.Encrypt(storage, plaintext, password);
 
-        Assert.ThrowsAny<Exception>(() =>
+        Assert.ThrowsAny<CryptographicException>(() =>
             KeyWrapper.Decrypt(storage, "wrong-password"u8.ToArray()));
     }
 

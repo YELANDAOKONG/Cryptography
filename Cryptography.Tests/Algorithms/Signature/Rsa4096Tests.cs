@@ -4,10 +4,8 @@ using Cryptography.Tests.Algorithms.Signature.Base;
 
 namespace Cryptography.Tests.Algorithms.Signature;
 
-public abstract class Rsa4096TestBase<T> : SignatureAlgorithmTestBase<T> where T : ISignatureAlgorithm, new()
-{
-    protected override bool SkipHeavyKeyGeneration => true;
-}
+public abstract class Rsa4096TestBase<T> : HeavySignatureAlgorithmTestBase<T>
+    where T : ISignatureAlgorithm, new();
 
 // PKCS1
 public class Rsa4096Pkcs1Sha256Tests : Rsa4096TestBase<Rsa4096Pkcs1Sha256> { protected override string ExpectedIdentifier => "RSA-4096-PKCS1/SHA-256"; }

@@ -4,11 +4,8 @@ using Cryptography.Tests.Algorithms.Signature.Base;
 
 namespace Cryptography.Tests.Algorithms.Signature;
 
-public abstract class Rsa3072TestBase<T> : SignatureAlgorithmTestBase<T> where T : ISignatureAlgorithm, new()
-{
-    // RSA 3072 key generation is slow, mark as heavy to allow skipping in quick test runs
-    protected override bool SkipHeavyKeyGeneration => true;
-}
+public abstract class Rsa3072TestBase<T> : HeavySignatureAlgorithmTestBase<T>
+    where T : ISignatureAlgorithm, new();
 
 // PKCS1
 public class Rsa3072Pkcs1Sha256Tests : Rsa3072TestBase<Rsa3072Pkcs1Sha256> { protected override string ExpectedIdentifier => "RSA-3072-PKCS1/SHA-256"; }

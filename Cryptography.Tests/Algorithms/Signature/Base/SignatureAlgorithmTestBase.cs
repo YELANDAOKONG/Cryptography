@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using Cryptography.Interfaces;
 
 namespace Cryptography.Tests.Algorithms.Signature.Base;
@@ -5,20 +7,8 @@ namespace Cryptography.Tests.Algorithms.Signature.Base;
 public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorithm, new()
 {
     protected readonly T Algorithm = new();
-    
-    // Virtual property to control skipping heavy tests (RSA 4096+)
-    protected virtual bool SkipHeavyKeyGeneration => false;
 
     protected abstract string ExpectedIdentifier { get; }
-
-    private bool ShouldSkip()
-    {
-        if (!SkipHeavyKeyGeneration) return false;
-        
-        // Only run heavy tests if explicitly enabled in environment
-        var env = Environment.GetEnvironmentVariable("CRYPTOGRAPHY_TESTS_INCLUDE_HEAVY");
-        return env != "1";
-    }
 
     [Fact]
     public void Identifier_ShouldReturnCorrectName()
@@ -27,10 +17,8 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
     }
 
     [Fact]
-    public void GenerateKeyPair_ShouldReturnValidKeys()
+    public virtual void GenerateKeyPair_ShouldReturnValidKeys()
     {
-        if (ShouldSkip()) return;
-
         var (publicKey, privateKey) = Algorithm.GenerateKeyPair();
 
         Assert.NotNull(publicKey);
@@ -40,13 +28,9 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
     }
 
     [Fact]
-    public void SignAndVerify_ShouldWorkWithRandomData()
+    public virtual void SignAndVerify_ShouldWorkWithRandomData()
     {
-        if (ShouldSkip()) return;
-
-        // Arrange
-        var data = new byte[128];
-        new Random().NextBytes(data);
+        var data = RandomNumberGenerator.GetBytes(128);
         var (publicKey, privateKey) = Algorithm.GenerateKeyPair();
 
         // Act
@@ -60,13 +44,9 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
     }
 
     [Fact]
-    public void Verify_WithTamperedData_ShouldReturnFalse()
+    public virtual void Verify_WithTamperedData_ShouldReturnFalse()
     {
-        if (ShouldSkip()) return;
-
-        // Arrange
-        var data = new byte[128];
-        new Random().NextBytes(data);
+        var data = RandomNumberGenerator.GetBytes(128);
         var (publicKey, privateKey) = Algorithm.GenerateKeyPair();
         var signature = Algorithm.Sign(data, privateKey);
 
@@ -81,13 +61,9 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
     }
 
     [Fact]
-    public void Verify_WithTamperedSignature_ShouldReturnFalse()
+    public virtual void Verify_WithTamperedSignature_ShouldReturnFalse()
     {
-        if (ShouldSkip()) return;
-
-        // Arrange
-        var data = new byte[128];
-        new Random().NextBytes(data);
+        var data = RandomNumberGenerator.GetBytes(128);
         var (publicKey, privateKey) = Algorithm.GenerateKeyPair();
         var signature = Algorithm.Sign(data, privateKey);
 
