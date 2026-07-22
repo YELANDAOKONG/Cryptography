@@ -26,7 +26,7 @@ public abstract class RsaAlgorithmBase : ISignatureAlgorithm
         _id = id;
     }
 
-    public string Identifier() => _id;
+    public string Identifier => _id;
 
     public (byte[] PublicKey, byte[] PrivateKey) GenerateKeyPair()
     {

@@ -29,7 +29,7 @@ public class HmacTests
         var data = System.Text.Encoding.UTF8.GetBytes("Hello HMAC");
 
         // Act
-        var identifier = algorithm.Identifier();
+        var identifier = algorithm.Identifier;
         var mac = algorithm.Compute(key, data);
 
         // Assert

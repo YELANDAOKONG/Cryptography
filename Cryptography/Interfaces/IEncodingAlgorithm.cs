@@ -4,7 +4,7 @@ namespace Cryptography.Interfaces;
 
 public interface IEncodingAlgorithm : IAlgorithm
 {
-    AlgorithmType IAlgorithm.Type() => AlgorithmType.Encoding;
+    AlgorithmType IAlgorithm.Type => AlgorithmType.Encoding;
     
     byte[] Encode(byte[] data);
     byte[] Decode(byte[] data);

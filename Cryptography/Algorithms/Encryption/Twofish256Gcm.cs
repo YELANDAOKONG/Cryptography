@@ -6,7 +6,7 @@ namespace Cryptography.Algorithms.Encryption;
 
 public class Twofish256Gcm : GcmAlgorithmBase
 {
-    public override string Identifier() => "TWOFISH-256-GCM";
+    public override string Identifier => "TWOFISH-256-GCM";
     protected override IBlockCipher CreateBlockCipher() => new TwofishEngine();
     protected override int DefaultKeySizeBits => 256;
 }

@@ -22,7 +22,7 @@ public abstract class KmacAlgorithmBase : IAuthenticationAlgorithm
         _defaultOutputLength = bitStrength == 128 ? 32 : 64; 
     }
 
-    public string Identifier() => _identifier;
+    public string Identifier => _identifier;
 
     public byte[] Compute(byte[] key, byte[] data, int? outputLength = null)
     {
@@ -63,6 +63,13 @@ public abstract class KmacAlgorithmBase : IAuthenticationAlgorithm
     private byte[] GenerateOutput(KMac kmac, int? outputLength)
     {
         var length = outputLength ?? _defaultOutputLength;
+        if (length <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(outputLength),
+                "Output length must be greater than zero.");
+        }
+
         var output = new byte[length];
         
         // KMac.Output writes the XOF output

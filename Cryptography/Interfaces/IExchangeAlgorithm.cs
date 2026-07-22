@@ -4,7 +4,7 @@ namespace Cryptography.Interfaces;
 
 public interface IExchangeAlgorithm : IAlgorithm
 {
-    AlgorithmType IAlgorithm.Type() => AlgorithmType.Exchange;
+    AlgorithmType IAlgorithm.Type => AlgorithmType.Exchange;
     
     (byte[] PublicKey, byte[] PrivateKey) GenerateKeyPair();
     

@@ -6,7 +6,7 @@ namespace Cryptography.Algorithms.Encryption;
 
 public class Threefish256Cbc : CbcAlgorithmBase
 {
-    public override string Identifier() => "THREEFISH-256-CBC";
+    public override string Identifier => "THREEFISH-256-CBC";
 
     protected override IBlockCipher CreateBlockCipher() => new ThreefishEngine(256);
 

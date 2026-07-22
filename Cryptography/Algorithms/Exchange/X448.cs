@@ -9,7 +9,7 @@ namespace Cryptography.Algorithms.Exchange;
 
 public class X448 : XdhAlgorithmBase
 {
-    public override string Identifier() => "X448";
+    public override string Identifier => "X448";
 
     protected override IAsymmetricCipherKeyPairGenerator CreateKeyPairGenerator(SecureRandom random)
     {

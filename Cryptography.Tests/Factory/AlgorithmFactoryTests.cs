@@ -80,6 +80,14 @@ public class AlgorithmFactoryTests
         // Encoding
         var encd = AlgorithmFactory.GetAlgorithmEnum(AlgorithmType.Encoding, "BASE64");
         Assert.Equal(EncodingAlgorithms.Base64, (EncodingAlgorithms)encd);
+
+        // Asymmetric encryption
+        var asymmetric = AlgorithmFactory.GetAlgorithmEnum(
+            AlgorithmType.AsymmetricEncryption,
+            "RSA-2048-OAEP/SHA-256");
+        Assert.Equal(
+            AsymmetricEncryptionAlgorithms.Rsa2048OaepSha256,
+            (AsymmetricEncryptionAlgorithms)asymmetric);
     }
 
     [Fact]

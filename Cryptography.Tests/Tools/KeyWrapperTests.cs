@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Cryptography.Entities;
 using Cryptography.Enums;
 using Cryptography.Factory;
@@ -147,6 +148,79 @@ public class KeyWrapperTests
         Assert.Equal(plaintextMaster, priv.MasterKey.KeyData);
         Assert.False(priv.SubKeys[0].IsEncrypted);
         Assert.Equal(plaintextSub, priv.SubKeys[0].KeyData);
+    }
+
+    [Fact]
+    public void Decrypt_SubKeyFoundById_ShouldReturnPlaintext()
+    {
+        var password = CreatePassword();
+        var plaintext = "sub-key-material"u8.ToArray();
+        var subKey = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+        KeyWrapper.Encrypt(subKey, plaintext, password);
+        var privateCertificate = new PrivateCertificate
+        {
+            MasterKey = new PrivateKeyStorage { KeyId = Guid.NewGuid() },
+            SubKeys = [subKey]
+        };
+
+        var found = privateCertificate.FindKey(subKey.KeyId);
+
+        Assert.NotNull(found);
+        Assert.Equal(plaintext, KeyWrapper.Decrypt(found, password));
+    }
+
+    [Fact]
+    public void DecryptAll_WhenOneSubKeyFails_ShouldNotModifyCertificate()
+    {
+        var password = CreatePassword();
+        var master = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+        var firstSubKey = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+        var secondSubKey = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+        KeyWrapper.Encrypt(master, "master"u8.ToArray(), password);
+        KeyWrapper.Encrypt(firstSubKey, "first"u8.ToArray(), password);
+        KeyWrapper.Encrypt(secondSubKey, "second"u8.ToArray(), password);
+        secondSubKey.Tag![0] ^= 0x01;
+        var privateCertificate = new PrivateCertificate
+        {
+            MasterKey = master,
+            SubKeys = [firstSubKey, secondSubKey]
+        };
+        var masterCipherText = master.KeyData.ToArray();
+        var firstCipherText = firstSubKey.KeyData.ToArray();
+
+        Assert.ThrowsAny<CryptographicException>(() =>
+            KeyWrapper.DecryptAll(privateCertificate, password));
+
+        Assert.Same(master, privateCertificate.MasterKey);
+        Assert.Same(firstSubKey, privateCertificate.SubKeys[0]);
+        Assert.True(privateCertificate.MasterKey.IsEncrypted);
+        Assert.True(privateCertificate.SubKeys[0].IsEncrypted);
+        Assert.Equal(masterCipherText, privateCertificate.MasterKey.KeyData);
+        Assert.Equal(firstCipherText, privateCertificate.SubKeys[0].KeyData);
+    }
+
+    [Fact]
+    public void Encrypt_WithCbc_ShouldRejectUnauthenticatedWrapping()
+    {
+        var storage = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+
+        Assert.Throws<NotSupportedException>(() => KeyWrapper.Encrypt(
+            storage,
+            CreatePlaintextKey(),
+            CreatePassword(),
+            EncryptionAlgorithms.Aes256Cbc));
+    }
+
+    [Fact]
+    public void Encrypt_WithHkdf_ShouldRejectNonPasswordDerivation()
+    {
+        var storage = new PrivateKeyStorage { KeyId = Guid.NewGuid() };
+
+        Assert.Throws<NotSupportedException>(() => KeyWrapper.Encrypt(
+            storage,
+            CreatePlaintextKey(),
+            CreatePassword(),
+            derivationAlgorithm: DerivationAlgorithms.HkdfSha256));
     }
 
     [Fact]

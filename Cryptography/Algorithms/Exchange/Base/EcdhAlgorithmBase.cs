@@ -16,7 +16,7 @@ public abstract class EcdhAlgorithmBase : IExchangeAlgorithm
 
     protected abstract string CurveName { get; }
     
-    public abstract string Identifier();
+    public abstract string Identifier { get; }
 
     protected EcdhAlgorithmBase()
     {

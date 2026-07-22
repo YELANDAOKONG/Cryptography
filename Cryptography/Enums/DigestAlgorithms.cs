@@ -2,7 +2,6 @@ namespace Cryptography.Enums;
 
 public enum DigestAlgorithms
 {
-    Null,
     Sha256,
     Sha384,
     Sha512,

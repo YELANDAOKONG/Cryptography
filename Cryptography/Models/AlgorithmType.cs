@@ -11,4 +11,5 @@ public enum AlgorithmType : int
     Encryption = 6,
     Exchange = 7,
     Signature = 8,
+    AsymmetricEncryption = 9,
 }

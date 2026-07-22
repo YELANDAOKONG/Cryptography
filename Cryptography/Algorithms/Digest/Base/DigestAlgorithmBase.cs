@@ -5,45 +5,32 @@ namespace Cryptography.Algorithms.Digest.Base;
 
 public abstract class DigestAlgorithmBase : IDigestAlgorithm
 {
-    public abstract string Identifier();
+    public abstract string Identifier { get; }
 
     protected abstract HashAlgorithm CreateHashAlgorithm();
 
-    public byte[] Compute(byte[] data, int? outputLength = null)
+    public int DigestSizeBytes
+    {
+        get
+        {
+            using var algorithm = CreateHashAlgorithm();
+            return algorithm.HashSize / 8;
+        }
+    }
+
+    public byte[] Compute(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
 
         using var algorithm = CreateHashAlgorithm();
-        var hash = algorithm.ComputeHash(data);
-
-        return ProcessOutput(hash, outputLength);
+        return algorithm.ComputeHash(data);
     }
 
-    public byte[] Compute(Stream inputStream, int? outputLength = null)
+    public byte[] Compute(Stream inputStream)
     {
         ArgumentNullException.ThrowIfNull(inputStream);
 
         using var algorithm = CreateHashAlgorithm();
-        var hash = algorithm.ComputeHash(inputStream);
-
-        return ProcessOutput(hash, outputLength);
-    }
-
-    private static byte[] ProcessOutput(byte[] hash, int? outputLength)
-    {
-        if (outputLength is null || outputLength.Value == hash.Length)
-        {
-            return hash;
-        }
-
-        if (outputLength.Value > hash.Length)
-        {
-            throw new ArgumentException(
-                $"Requested output length ({outputLength.Value}) exceeds the algorithm's hash size ({hash.Length}).", 
-                nameof(outputLength)
-            );
-        }
-
-        return hash[..outputLength.Value];
+        return algorithm.ComputeHash(inputStream);
     }
 }

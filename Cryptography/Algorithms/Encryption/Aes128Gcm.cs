@@ -6,7 +6,7 @@ namespace Cryptography.Algorithms.Encryption;
 
 public class Aes128Gcm : GcmAlgorithmBase
 {
-    public override string Identifier() => "AES-128-GCM";
+    public override string Identifier => "AES-128-GCM";
     protected override IBlockCipher CreateBlockCipher() => new AesEngine();
     protected override int DefaultKeySizeBits => 128;
 }

@@ -6,7 +6,7 @@ namespace Cryptography.Algorithms.Encoding;
 
 public class Base64 : IEncodingAlgorithm
 {
-    public string Identifier() => "BASE64";
+    public string Identifier => "BASE64";
 
     public byte[] Encode(byte[] data)
     {

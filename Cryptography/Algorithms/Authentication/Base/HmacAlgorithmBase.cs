@@ -7,23 +7,23 @@ namespace Cryptography.Algorithms.Authentication.Base;
 
 public abstract class HmacAlgorithmBase : IAuthenticationAlgorithm
 {
-    private readonly IDigest _digest;
+    private readonly Func<IDigest> _digestFactory;
     private readonly string _identifier;
 
-    protected HmacAlgorithmBase(IDigest digest, string identifier)
+    protected HmacAlgorithmBase(Func<IDigest> digestFactory, string identifier)
     {
-        _digest = digest;
+        _digestFactory = digestFactory;
         _identifier = identifier;
     }
 
-    public string Identifier() => _identifier;
+    public string Identifier => _identifier;
 
     public byte[] Compute(byte[] key, byte[] data, int? outputLength = null)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(data);
 
-        var hmac = new HMac(_digest);
+        var hmac = new HMac(_digestFactory());
         hmac.Init(new KeyParameter(key));
         hmac.BlockUpdate(data, 0, data.Length);
 
@@ -38,7 +38,7 @@ public abstract class HmacAlgorithmBase : IAuthenticationAlgorithm
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(inputStream);
 
-        var hmac = new HMac(_digest);
+        var hmac = new HMac(_digestFactory());
         hmac.Init(new KeyParameter(key));
 
         var buffer = new byte[4096];
@@ -61,10 +61,10 @@ public abstract class HmacAlgorithmBase : IAuthenticationAlgorithm
             return result;
         }
 
-        if (outputLength.Value > result.Length)
+        if (outputLength.Value <= 0 || outputLength.Value > result.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(outputLength), 
-                "Requested output length exceeds the hash size of the algorithm.");
+                "Output length must be between one and the algorithm's MAC size.");
         }
 
         // Truncate if requested length is smaller (standard HMAC behavior)

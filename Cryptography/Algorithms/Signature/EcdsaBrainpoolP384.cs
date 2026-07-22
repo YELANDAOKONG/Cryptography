@@ -12,5 +12,3 @@ public class EcdsaBrainpoolP384Sha512 : EcdsaAlgorithmBase { public EcdsaBrainpo
 public class EcdsaBrainpoolP384Sha3256 : EcdsaAlgorithmBase { public EcdsaBrainpoolP384Sha3256() : base("brainpoolP384r1", () => new Sha3Digest(256), "ECDSA-BRAINPOOL-P384/SHA3-256") { } }
 public class EcdsaBrainpoolP384Sha3384 : EcdsaAlgorithmBase { public EcdsaBrainpoolP384Sha3384() : base("brainpoolP384r1", () => new Sha3Digest(384), "ECDSA-BRAINPOOL-P384/SHA3-384") { } }
 public class EcdsaBrainpoolP384Sha3512 : EcdsaAlgorithmBase { public EcdsaBrainpoolP384Sha3512() : base("brainpoolP384r1", () => new Sha3Digest(512), "ECDSA-BRAINPOOL-P384/SHA3-512") { } }
-
-public class EcdsaBrainpoolP384 : EcdsaAlgorithmBase { public EcdsaBrainpoolP384() : base("brainpoolP384r1", () => new NullDigest(), "ECDSA-BRAINPOOL-P384") { } }

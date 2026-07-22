@@ -21,7 +21,7 @@ public abstract class EcdsaAlgorithmBase : ISignatureAlgorithm
     /// Base constructor for ECDSA algorithms.
     /// </summary>
     /// <param name="curveName">The Bouncy Castle named curve (e.g., secp256r1).</param>
-    /// <param name="digestFactory">Factory to create the digest. Use () => new NullDigest() for raw signing.</param>
+    /// <param name="digestFactory">Factory that creates the digest used by this signature suite.</param>
     /// <param name="identifier">The unique identifier string.</param>
     protected EcdsaAlgorithmBase(string curveName, Func<IDigest> digestFactory, string identifier)
     {
@@ -41,7 +41,7 @@ public abstract class EcdsaAlgorithmBase : ISignatureAlgorithm
         );
     }
 
-    public string Identifier() => _identifier;
+    public string Identifier => _identifier;
 
     public (byte[] PublicKey, byte[] PrivateKey) GenerateKeyPair()
     {

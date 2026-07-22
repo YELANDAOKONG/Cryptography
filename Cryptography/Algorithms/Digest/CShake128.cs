@@ -16,7 +16,7 @@ public class CShake128 : ShakeAlgorithmBase
     /// <param name="functionName">NIST Function Name (N)</param>
     /// <param name="customization">Customization String (S)</param>
     public CShake128(byte[]? functionName, byte[]? customization) 
-        : base(new CShakeDigest(128, functionName, customization), 32, "CSHAKE-128") 
+        : base(() => new CShakeDigest(128, functionName, customization), 32, "CSHAKE-128")
     { 
     }
 }

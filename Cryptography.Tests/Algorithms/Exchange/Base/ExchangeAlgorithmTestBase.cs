@@ -11,7 +11,7 @@ public abstract class ExchangeAlgorithmTestBase<T> where T : IExchangeAlgorithm,
     [Fact]
     public void Identifier_ShouldReturnCorrectName()
     {
-        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier());
+        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier);
     }
 
     [Fact]

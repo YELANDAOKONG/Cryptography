@@ -9,4 +9,3 @@ public class EcdsaNistP521Sha512Tests : SignatureAlgorithmTestBase<EcdsaNistP521
 public class EcdsaNistP521Sha3256Tests : SignatureAlgorithmTestBase<EcdsaNistP521Sha3256> { protected override string ExpectedIdentifier => "ECDSA-NIST-P521/SHA3-256"; }
 public class EcdsaNistP521Sha3384Tests : SignatureAlgorithmTestBase<EcdsaNistP521Sha3384> { protected override string ExpectedIdentifier => "ECDSA-NIST-P521/SHA3-384"; }
 public class EcdsaNistP521Sha3512Tests : SignatureAlgorithmTestBase<EcdsaNistP521Sha3512> { protected override string ExpectedIdentifier => "ECDSA-NIST-P521/SHA3-512"; }
-public class EcdsaNistP521RawTests : SignatureAlgorithmTestBase<EcdsaNistP521> { protected override string ExpectedIdentifier => "ECDSA-NIST-P521"; }

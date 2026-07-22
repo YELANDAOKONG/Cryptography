@@ -1,11 +1,11 @@
 using Cryptography.Interfaces;
+
 using Org.BouncyCastle.Crypto.Macs;
 using Org.BouncyCastle.Crypto.Parameters;
-using System.Security.Cryptography;
 
 namespace Cryptography.Algorithms.Derivation.Base;
 
-public abstract class KmacDerivationBase : IDerivationAlgorithm
+public abstract class KmacDerivationBase : IKeyDerivationAlgorithm
 {
     private readonly int _bitStrength;
     private readonly byte[]? _customizationString;
@@ -18,17 +18,26 @@ public abstract class KmacDerivationBase : IDerivationAlgorithm
         _identifier = identifier;
     }
 
-    public string Identifier() => _identifier;
+    public string Identifier => _identifier;
 
-    public byte[] GenerateSalt(int length = 32)
-    {
-        return RandomNumberGenerator.GetBytes(length);
-    }
-
-    public byte[] DeriveKey(byte[] inputKeyMaterial, byte[]? salt = null, int outputLength = 32, byte[]? info = null)
+    public byte[] DeriveKey(
+        byte[] inputKeyMaterial,
+        int outputLength,
+        byte[]? salt = null,
+        byte[]? context = null)
     {
         ArgumentNullException.ThrowIfNull(inputKeyMaterial);
-        if (inputKeyMaterial.Length == 0) throw new ArgumentException("Key material cannot be empty", nameof(inputKeyMaterial));
+        if (inputKeyMaterial.Length == 0)
+        {
+            throw new ArgumentException("Key material cannot be empty.", nameof(inputKeyMaterial));
+        }
+
+        if (outputLength <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(outputLength),
+                "Output length must be greater than zero.");
+        }
 
         // Initialize KMAC
         // Note: In BC, customization string is passed to constructor, Key is passed to Init
@@ -43,9 +52,9 @@ public abstract class KmacDerivationBase : IDerivationAlgorithm
             kmac.BlockUpdate(salt, 0, salt.Length);
         }
 
-        if (info != null && info.Length > 0)
+        if (context is { Length: > 0 })
         {
-            kmac.BlockUpdate(info, 0, info.Length);
+            kmac.BlockUpdate(context, 0, context.Length);
         }
 
         var output = new byte[outputLength];

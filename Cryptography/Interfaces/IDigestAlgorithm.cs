@@ -4,9 +4,11 @@ namespace Cryptography.Interfaces;
 
 public interface IDigestAlgorithm : IAlgorithm
 {
-    AlgorithmType IAlgorithm.Type() => AlgorithmType.Digest;
-    
-    byte[] Compute(byte[] data, int? outputLength = null);
+    AlgorithmType IAlgorithm.Type => AlgorithmType.Digest;
 
-    byte[] Compute(Stream inputStream, int? outputLength = null);
+    int DigestSizeBytes { get; }
+
+    byte[] Compute(byte[] data);
+
+    byte[] Compute(Stream inputStream);
 }

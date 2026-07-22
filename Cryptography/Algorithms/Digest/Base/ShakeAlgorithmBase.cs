@@ -3,54 +3,64 @@ using Org.BouncyCastle.Crypto;
 
 namespace Cryptography.Algorithms.Digest.Base;
 
-public abstract class ShakeAlgorithmBase : IDigestAlgorithm
+public abstract class ShakeAlgorithmBase : IExtendableOutputAlgorithm
 {
-    private readonly IXof _digest;
+    private readonly Func<IXof> _digestFactory;
     private readonly int _defaultOutputLength;
     private readonly string _identifier;
 
-    protected ShakeAlgorithmBase(IXof digest, int defaultOutputLength, string identifier)
+    protected ShakeAlgorithmBase(Func<IXof> digestFactory, int defaultOutputLength, string identifier)
     {
-        _digest = digest;
+        _digestFactory = digestFactory;
         _defaultOutputLength = defaultOutputLength;
         _identifier = identifier;
     }
 
-    public string Identifier() => _identifier;
+    public string Identifier => _identifier;
 
-    public byte[] Compute(byte[] data, int? outputLength = null)
+    public int DefaultOutputSizeBytes => _defaultOutputLength;
+
+    public byte[] Compute(byte[] data, int outputLength)
     {
         ArgumentNullException.ThrowIfNull(data);
+        ValidateOutputLength(outputLength);
 
-        // For XOF, outputLength is the desired generation length.
-        // If not specified, use the algorithm's default security strength length.
-        var length = outputLength ?? _defaultOutputLength;
-        var output = new byte[length];
+        var digest = _digestFactory();
+        var output = new byte[outputLength];
 
-        _digest.BlockUpdate(data, 0, data.Length);
-        _digest.Output(output, 0, length);
-        _digest.Reset();
+        digest.BlockUpdate(data, 0, data.Length);
+        digest.Output(output, 0, outputLength);
 
         return output;
     }
 
-    public byte[] Compute(Stream inputStream, int? outputLength = null)
+    public byte[] Compute(Stream inputStream, int outputLength)
     {
         ArgumentNullException.ThrowIfNull(inputStream);
+        ValidateOutputLength(outputLength);
 
-        var length = outputLength ?? _defaultOutputLength;
-        var output = new byte[length];
-        var buffer = new byte[4096]; // 4KB buffer
+        var digest = _digestFactory();
+        var output = new byte[outputLength];
+        var buffer = new byte[4096];
         int bytesRead;
 
         while ((bytesRead = inputStream.Read(buffer, 0, buffer.Length)) > 0)
         {
-            _digest.BlockUpdate(buffer, 0, bytesRead);
+            digest.BlockUpdate(buffer, 0, bytesRead);
         }
 
-        _digest.Output(output, 0, length);
-        _digest.Reset();
+        digest.Output(output, 0, outputLength);
 
         return output;
+    }
+
+    private static void ValidateOutputLength(int outputLength)
+    {
+        if (outputLength <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(outputLength),
+                "Output length must be greater than zero.");
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Cryptography.Entities;
 using Cryptography.Enums;
 using Cryptography.Factory;
@@ -7,118 +8,199 @@ using Cryptography.Models;
 namespace Cryptography.Tools;
 
 /// <summary>
-/// Provides password-based encryption and decryption for PrivateKeyStorage entities.
-/// Uses the KDF and encryption algorithm metadata stored in the storage object.
+/// Provides password-based encryption and decryption for private-key storage.
 /// </summary>
 public static class KeyWrapper
 {
-    private const int DefaultSaltLength = 32;
-
     /// <summary>
-    /// Encrypts a plaintext private key and populates the storage metadata
-    /// (salt, IV, tag, algorithm selection). The storage's IsEncrypted flag
-    /// is set to true and KeyData is replaced with the ciphertext.
+    /// Encrypts a private key with a password-derived key and authenticated encryption.
     /// </summary>
     public static void Encrypt(
         PrivateKeyStorage storage,
         byte[] plaintextKey,
         byte[] password,
-        EncryptionAlgorithms encryptionAlgo = EncryptionAlgorithms.Aes256Gcm,
-        DerivationAlgorithms kdfAlgo = DerivationAlgorithms.Argon2Id)
+        EncryptionAlgorithms encryptionAlgorithm = EncryptionAlgorithms.Aes256Gcm,
+        DerivationAlgorithms derivationAlgorithm = DerivationAlgorithms.Argon2Id)
     {
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(plaintextKey);
         ArgumentNullException.ThrowIfNull(password);
 
-        var kdf = (IDerivationAlgorithm)AlgorithmFactory.GetAlgorithm(
-            AlgorithmType.Derivation, kdfAlgo);
-        var cipher = (IEncryptionAlgorithm)AlgorithmFactory.GetAlgorithm(
-            AlgorithmType.Encryption, encryptionAlgo);
+        var derivation = GetPasswordDerivationAlgorithm(derivationAlgorithm);
+        var encryption = GetAuthenticatedEncryptionAlgorithm(encryptionAlgorithm);
+        var salt = derivation.GenerateSalt();
+        var wrappingKey = derivation.DeriveKey(password, salt, encryption.KeySizeBytes);
 
-        var salt = kdf.GenerateSalt(DefaultSaltLength);
-        var keySize = GetKeySizeInBytes(encryptionAlgo);
-        var wrappingKey = kdf.DeriveKey(password, salt, keySize);
+        try
+        {
+            var result = encryption.Encrypt(plaintextKey, wrappingKey);
 
-        var (cipherText, tag, iv) = cipher.Encrypt(plaintextKey, wrappingKey);
-
-        storage.IsEncrypted = true;
-        storage.EncryptionAlgorithm = encryptionAlgo;
-        storage.KdfAlgorithm = kdfAlgo;
-        storage.Salt = salt;
-        storage.Iv = iv ?? [];
-        storage.Tag = tag;
-        storage.KeyData = cipherText;
-        storage.LastAccessed = DateTime.UtcNow;
+            storage.EncryptionAlgorithm = encryptionAlgorithm;
+            storage.KdfAlgorithm = derivationAlgorithm;
+            storage.Salt = salt;
+            storage.Iv = result.Nonce;
+            storage.Tag = result.Tag;
+            storage.KeyData = result.CipherText;
+            storage.IsEncrypted = true;
+            storage.LastAccessed = DateTime.UtcNow;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(wrappingKey);
+        }
     }
 
     /// <summary>
-    /// Decrypts the KeyData in the storage using the password and stored metadata.
-    /// Returns the plaintext private key bytes.
+    /// Decrypts one private key using the metadata stored with it.
     /// </summary>
     public static byte[] Decrypt(PrivateKeyStorage storage, byte[] password)
     {
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(password);
 
-        if (!storage.IsEncrypted)
-            return storage.KeyData;
-
-        var kdf = (IDerivationAlgorithm)AlgorithmFactory.GetAlgorithm(
-            AlgorithmType.Derivation, storage.KdfAlgorithm);
-        var cipher = (IEncryptionAlgorithm)AlgorithmFactory.GetAlgorithm(
-            AlgorithmType.Encryption, storage.EncryptionAlgorithm);
-
-        var keySize = GetKeySizeInBytes(storage.EncryptionAlgorithm);
-        var wrappingKey = kdf.DeriveKey(password, storage.Salt, keySize);
-
-        var plaintext = cipher.Decrypt(storage.KeyData, wrappingKey, storage.Iv, storage.Tag);
+        var plaintext = DecryptCore(storage, password);
         storage.LastAccessed = DateTime.UtcNow;
         return plaintext;
     }
 
     /// <summary>
-    /// Decrypts all private keys in a PrivateCertificate in place.
+    /// Decrypts all encrypted keys in a private certificate. The certificate is
+    /// updated only after every encrypted key has been decrypted successfully.
     /// </summary>
-    public static void DecryptAll(PrivateCertificate priv, byte[] password)
+    public static void DecryptAll(PrivateCertificate privateCertificate, byte[] password)
     {
-        ArgumentNullException.ThrowIfNull(priv);
+        ArgumentNullException.ThrowIfNull(privateCertificate);
+        ArgumentNullException.ThrowIfNull(password);
 
-        priv.MasterKey = new PrivateKeyStorage
-        {
-            KeyId = priv.MasterKey.KeyId,
-            KeyData = Decrypt(priv.MasterKey, password),
-            IsEncrypted = false
-        };
+        byte[]? masterKey = null;
+        var subKeys = new byte[]?[privateCertificate.SubKeys.Count];
 
-        for (var i = 0; i < priv.SubKeys.Count; i++)
+        try
         {
-            if (priv.SubKeys[i].IsEncrypted)
+            if (privateCertificate.MasterKey.IsEncrypted)
             {
-                priv.SubKeys[i] = new PrivateKeyStorage
+                masterKey = DecryptCore(privateCertificate.MasterKey, password);
+            }
+
+            for (var index = 0; index < privateCertificate.SubKeys.Count; index++)
+            {
+                if (privateCertificate.SubKeys[index].IsEncrypted)
                 {
-                    KeyId = priv.SubKeys[i].KeyId,
-                    KeyData = Decrypt(priv.SubKeys[i], password),
-                    IsEncrypted = false
-                };
+                    subKeys[index] = DecryptCore(privateCertificate.SubKeys[index], password);
+                }
+            }
+        }
+        catch
+        {
+            ZeroMemory(masterKey);
+
+            foreach (var subKey in subKeys)
+            {
+                ZeroMemory(subKey);
+            }
+
+            throw;
+        }
+
+        if (masterKey is not null)
+        {
+            privateCertificate.MasterKey = CreateUnencryptedStorage(
+                privateCertificate.MasterKey.KeyId,
+                masterKey);
+        }
+
+        for (var index = 0; index < subKeys.Length; index++)
+        {
+            if (subKeys[index] is { } subKey)
+            {
+                privateCertificate.SubKeys[index] = CreateUnencryptedStorage(
+                    privateCertificate.SubKeys[index].KeyId,
+                    subKey);
             }
         }
     }
 
-    private static int GetKeySizeInBytes(EncryptionAlgorithms algo)
+    private static byte[] DecryptCore(PrivateKeyStorage storage, byte[] password)
     {
-        return algo switch
+        if (!storage.IsEncrypted)
         {
-            EncryptionAlgorithms.Aes128Cbc or EncryptionAlgorithms.Aes128Gcm => 16,
-            EncryptionAlgorithms.Aes192Cbc or EncryptionAlgorithms.Aes192Gcm => 24,
-            EncryptionAlgorithms.Aes256Cbc or EncryptionAlgorithms.Aes256Gcm => 32,
-            EncryptionAlgorithms.Twofish128Cbc or EncryptionAlgorithms.Twofish128Gcm => 16,
-            EncryptionAlgorithms.Twofish192Cbc or EncryptionAlgorithms.Twofish192Gcm => 24,
-            EncryptionAlgorithms.Twofish256Cbc or EncryptionAlgorithms.Twofish256Gcm => 32,
-            EncryptionAlgorithms.Threefish256Cbc => 32,
-            EncryptionAlgorithms.Threefish512Cbc => 64,
-            EncryptionAlgorithms.Threefish1024Cbc => 128,
-            EncryptionAlgorithms.ChaCha20Poly1305 => 32,
-            _ => 32
+            return storage.KeyData.ToArray();
+        }
+
+        var derivation = GetPasswordDerivationAlgorithm(storage.KdfAlgorithm);
+        var encryption = GetEncryptionAlgorithm(storage.EncryptionAlgorithm);
+        var wrappingKey = derivation.DeriveKey(password, storage.Salt, encryption.KeySizeBytes);
+
+        try
+        {
+            return encryption switch
+            {
+                IAuthenticatedEncryptionAlgorithm authenticated => authenticated.Decrypt(
+                    storage.KeyData,
+                    wrappingKey,
+                    storage.Iv,
+                    storage.Tag ?? throw new CryptographicException(
+                        "The authentication tag is missing.")),
+                ICbcEncryptionAlgorithm cbc => cbc.Decrypt(
+                    storage.KeyData,
+                    wrappingKey,
+                    storage.Iv),
+                _ => throw new NotSupportedException(
+                    $"Algorithm '{storage.EncryptionAlgorithm}' cannot decrypt stored symmetric keys.")
+            };
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(wrappingKey);
+        }
+    }
+
+    private static IPasswordDerivationAlgorithm GetPasswordDerivationAlgorithm(
+        DerivationAlgorithms algorithm)
+    {
+        var instance = AlgorithmFactory.GetAlgorithm(AlgorithmType.Derivation, algorithm);
+
+        return instance as IPasswordDerivationAlgorithm
+            ?? throw new NotSupportedException(
+                $"Algorithm '{algorithm}' is not a password derivation algorithm.");
+    }
+
+    private static IAuthenticatedEncryptionAlgorithm GetAuthenticatedEncryptionAlgorithm(
+        EncryptionAlgorithms algorithm)
+    {
+        var instance = GetEncryptionAlgorithm(algorithm);
+
+        return instance as IAuthenticatedEncryptionAlgorithm
+            ?? throw new NotSupportedException(
+                $"Algorithm '{algorithm}' is not authenticated encryption and cannot wrap private keys.");
+    }
+
+    private static ISymmetricEncryptionAlgorithm GetEncryptionAlgorithm(
+        EncryptionAlgorithms algorithm)
+    {
+        var instance = AlgorithmFactory.GetAlgorithm(AlgorithmType.Encryption, algorithm);
+
+        return instance as ISymmetricEncryptionAlgorithm
+            ?? throw new NotSupportedException(
+                $"Algorithm '{algorithm}' is not a symmetric encryption algorithm.");
+    }
+
+    private static PrivateKeyStorage CreateUnencryptedStorage(Guid keyId, byte[] keyData)
+    {
+        return new PrivateKeyStorage
+        {
+            KeyId = keyId,
+            KeyData = keyData,
+            IsEncrypted = false,
+            LastAccessed = DateTime.UtcNow
         };
+    }
+
+    private static void ZeroMemory(byte[]? value)
+    {
+        if (value is not null)
+        {
+            CryptographicOperations.ZeroMemory(value);
+        }
     }
 }

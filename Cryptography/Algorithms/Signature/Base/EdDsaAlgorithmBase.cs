@@ -8,7 +8,7 @@ namespace Cryptography.Algorithms.Signature.Base;
 
 public abstract class EdDsaAlgorithmBase : ISignatureAlgorithm
 {
-    public abstract string Identifier();
+    public abstract string Identifier { get; }
 
     protected abstract IAsymmetricCipherKeyPairGenerator CreateKeyPairGenerator(SecureRandom random);
     protected abstract ISigner CreateSigner();

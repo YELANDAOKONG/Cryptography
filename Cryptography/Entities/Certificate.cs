@@ -11,6 +11,12 @@ public class Certificate
     public long Version { get; set; } = 1;
 
     /// <summary>
+    /// Controls the permitted certificate-chain depth. A value of -1 disables
+    /// chain-depth validation.
+    /// </summary>
+    public long Level { get; set; } = -1;
+
+    /// <summary>
     /// Unique serial number for the certificate entity.
     /// </summary>
     public Guid Serial { get; set; } = Guid.NewGuid();

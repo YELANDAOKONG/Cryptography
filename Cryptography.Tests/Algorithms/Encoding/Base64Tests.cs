@@ -10,7 +10,7 @@ public class Base64Tests
     public void Identifier_ShouldReturnBase64()
     {
         // Arrange & Act
-        var identifier = _algorithm.Identifier();
+        var identifier = _algorithm.Identifier;
 
         // Assert
         Assert.Equal("BASE64", identifier);

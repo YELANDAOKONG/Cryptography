@@ -3,85 +3,56 @@ using Cryptography.Models;
 
 namespace Cryptography.Tests.Algorithms.Derivation.Base;
 
-public abstract class DerivationAlgorithmTests<T> where T : IDerivationAlgorithm, new()
+public abstract class DerivationAlgorithmTests<T>
+    where T : IKeyDerivationAlgorithm, new()
 {
     protected readonly T Algorithm = new();
 
     protected abstract string ExpectedIdentifier { get; }
 
     [Fact]
-    public void Identifier_ShouldBeCorrect()
+    public void Metadata_ShouldBeCorrect()
     {
-        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier());
+        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier);
+        Assert.Equal(AlgorithmType.Derivation, Algorithm.Type);
     }
 
     [Fact]
-    public void Type_ShouldBeDerivation()
+    public void DeriveKey_ShouldReturnRequestedLength()
     {
-        Assert.Equal(AlgorithmType.Derivation, Algorithm.Type());
-    }
-
-    [Fact]
-    public void GenerateSalt_ShouldReturnCorrectLength()
-    {
-        // Act
-        var salt = Algorithm.GenerateSalt(16);
-
-        // Assert
-        Assert.NotNull(salt);
-        Assert.Equal(16, salt.Length);
-        Assert.False(salt.All(b => b == 0)); // Unlikely to be all zeros
-    }
-
-    [Fact]
-    public void DeriveKey_ShouldReturnCorrectLength()
-    {
-        // Arrange
         var inputKey = new byte[32];
         Random.Shared.NextBytes(inputKey);
-        var outputLength = 64;
 
-        // Act
-        var derivedKey = Algorithm.DeriveKey(inputKey, outputLength: outputLength);
-
-        // Assert
-        Assert.Equal(outputLength, derivedKey.Length);
+        Assert.Equal(64, Algorithm.DeriveKey(inputKey, 64).Length);
     }
 
     [Fact]
     public void DeriveKey_ShouldBeDeterministic()
     {
-        // Arrange
         var inputKey = "SecretKeyMaterial"u8.ToArray();
         var salt = "RandomSalt"u8.ToArray();
-        var info = "ApplicationInfo"u8.ToArray();
+        var context = "ApplicationInfo"u8.ToArray();
 
-        // Act
-        var key1 = Algorithm.DeriveKey(inputKey, salt, 32, info);
-        var key2 = Algorithm.DeriveKey(inputKey, salt, 32, info);
+        var key1 = Algorithm.DeriveKey(inputKey, 32, salt, context);
+        var key2 = Algorithm.DeriveKey(inputKey, 32, salt, context);
 
-        // Assert
         Assert.Equal(key1, key2);
     }
 
     [Fact]
     public void DeriveKey_WithDifferentSalt_ShouldProduceDifferentKeys()
     {
-        // Arrange
         var inputKey = "SecretKeyMaterial"u8.ToArray();
-        
-        // Act
-        var key1 = Algorithm.DeriveKey(inputKey, salt: [1, 2, 3]);
-        var key2 = Algorithm.DeriveKey(inputKey, salt: [4, 5, 6]);
 
-        // Assert
+        var key1 = Algorithm.DeriveKey(inputKey, 32, [1, 2, 3]);
+        var key2 = Algorithm.DeriveKey(inputKey, 32, [4, 5, 6]);
+
         Assert.NotEqual(key1, key2);
     }
 
     [Fact]
     public void DeriveKey_WithEmptyKeyMaterial_ShouldThrow()
     {
-        Assert.Throws<ArgumentException>(() => 
-            Algorithm.DeriveKey(Array.Empty<byte>()));
+        Assert.Throws<ArgumentException>(() => Algorithm.DeriveKey([], 32));
     }
 }

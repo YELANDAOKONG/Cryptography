@@ -4,7 +4,7 @@ using Org.BouncyCastle.Crypto.Generators;
 
 namespace Cryptography.Algorithms.Derivation;
 
-public class Scrypt : IDerivationAlgorithm
+public class Scrypt : IPasswordDerivationAlgorithm
 {
     private readonly int _n;
     private readonly int _r;
@@ -23,22 +23,64 @@ public class Scrypt : IDerivationAlgorithm
     /// <param name="p">Parallelization parameter.</param>
     public Scrypt(int n, int r, int p)
     {
+        if (n <= 1 || (n & (n - 1)) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(n), "N must be a power of two greater than one.");
+        }
+
+        if (r <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(r), "Block size must be greater than zero.");
+        }
+
+        if (p <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(p), "Parallelization must be greater than zero.");
+        }
+
         _n = n;
         _r = r;
         _p = p;
     }
 
-    public string Identifier() => "SCRYPT";
+    public string Identifier => "SCRYPT";
 
-    public byte[] GenerateSalt(int length = 32) => RandomNumberGenerator.GetBytes(length);
+    public int DefaultSaltSizeBytes => 32;
 
-    public byte[] DeriveKey(byte[] inputKeyMaterial, byte[]? salt = null, int outputLength = 32, byte[]? info = null)
+    public byte[] GenerateSalt() => GenerateSalt(DefaultSaltSizeBytes);
+
+    public byte[] GenerateSalt(int length)
     {
-        ArgumentNullException.ThrowIfNull(inputKeyMaterial);
-        
-        if (salt is null || salt.Length == 0)
-            throw new ArgumentException("Salt is required for Scrypt.", nameof(salt));
+        if (length <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(length), "Salt length must be greater than zero.");
+        }
 
-        return SCrypt.Generate(inputKeyMaterial, salt, _n, _r, _p, outputLength);
+        return RandomNumberGenerator.GetBytes(length);
+    }
+
+    public byte[] DeriveKey(byte[] password, byte[] salt, int outputLength)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        ArgumentNullException.ThrowIfNull(salt);
+
+        if (password.Length == 0)
+        {
+            throw new ArgumentException("Password cannot be empty.", nameof(password));
+        }
+
+        if (salt.Length == 0)
+        {
+            throw new ArgumentException("Salt is required for Scrypt.", nameof(salt));
+        }
+
+        if (outputLength <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(outputLength),
+                "Output length must be greater than zero.");
+        }
+
+        return SCrypt.Generate(password, salt, _n, _r, _p, outputLength);
     }
 }

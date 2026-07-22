@@ -8,7 +8,7 @@ namespace Cryptography.Algorithms.Exchange.Base;
 
 public abstract class XdhAlgorithmBase : IExchangeAlgorithm
 {
-    public abstract string Identifier();
+    public abstract string Identifier { get; }
 
     protected abstract IAsymmetricCipherKeyPairGenerator CreateKeyPairGenerator(SecureRandom random);
 

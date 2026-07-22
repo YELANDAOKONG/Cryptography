@@ -17,8 +17,8 @@ public class CShakeCustomizationTests
         var customAlgo = new CShake128(name, custom);
 
         // Act
-        var resultDefault = defaultAlgo.Compute(data);
-        var resultCustom = customAlgo.Compute(data);
+        var resultDefault = defaultAlgo.Compute(data, defaultAlgo.DefaultOutputSizeBytes);
+        var resultCustom = customAlgo.Compute(data, customAlgo.DefaultOutputSizeBytes);
 
         // Assert
         Assert.Equal(resultDefault.Length, resultCustom.Length);
@@ -34,8 +34,8 @@ public class CShakeCustomizationTests
         var algo2 = new CShake256(null, System.Text.Encoding.UTF8.GetBytes("User B"));
 
         // Act
-        var result1 = algo1.Compute(data);
-        var result2 = algo2.Compute(data);
+        var result1 = algo1.Compute(data, algo1.DefaultOutputSizeBytes);
+        var result2 = algo2.Compute(data, algo2.DefaultOutputSizeBytes);
 
         // Assert
         Assert.NotEqual(result1, result2);

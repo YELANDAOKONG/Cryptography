@@ -4,6 +4,7 @@ namespace Cryptography.Interfaces;
 
 public interface IAlgorithm
 {
-    AlgorithmType Type();
-    string Identifier();
+    AlgorithmType Type { get; }
+
+    string Identifier { get; }
 }

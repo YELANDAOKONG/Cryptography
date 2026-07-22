@@ -12,5 +12,3 @@ public class EcdsaSecp256K1Sha512 : EcdsaAlgorithmBase { public EcdsaSecp256K1Sh
 public class EcdsaSecp256K1Sha3256 : EcdsaAlgorithmBase { public EcdsaSecp256K1Sha3256() : base("secp256k1", () => new Sha3Digest(256), "ECDSA-SECP256K1/SHA3-256") { } }
 public class EcdsaSecp256K1Sha3384 : EcdsaAlgorithmBase { public EcdsaSecp256K1Sha3384() : base("secp256k1", () => new Sha3Digest(384), "ECDSA-SECP256K1/SHA3-384") { } }
 public class EcdsaSecp256K1Sha3512 : EcdsaAlgorithmBase { public EcdsaSecp256K1Sha3512() : base("secp256k1", () => new Sha3Digest(512), "ECDSA-SECP256K1/SHA3-512") { } }
-
-public class EcdsaSecp256K1 : EcdsaAlgorithmBase { public EcdsaSecp256K1() : base("secp256k1", () => new NullDigest(), "ECDSA-SECP256K1") { } }

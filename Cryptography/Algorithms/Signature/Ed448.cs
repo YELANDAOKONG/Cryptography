@@ -9,7 +9,7 @@ namespace Cryptography.Algorithms.Signature;
 
 public class Ed448 : EdDsaAlgorithmBase
 {
-    public override string Identifier() => "ED448";
+    public override string Identifier => "ED448";
 
     protected override IAsymmetricCipherKeyPairGenerator CreateKeyPairGenerator(SecureRandom random)
     {

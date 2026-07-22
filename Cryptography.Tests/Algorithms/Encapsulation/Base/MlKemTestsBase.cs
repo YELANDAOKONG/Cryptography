@@ -16,7 +16,7 @@ public abstract class MlKemTestsBase
         var algorithm = CreateAlgorithm();
 
         // Act
-        var identifier = algorithm.Identifier();
+        var identifier = algorithm.Identifier;
 
         // Assert
         Assert.Equal(ExpectedIdentifier, identifier);
@@ -29,7 +29,7 @@ public abstract class MlKemTestsBase
         var algorithm = CreateAlgorithm();
 
         // Act
-        var type = ((IAlgorithm)algorithm).Type();
+        var type = ((IAlgorithm)algorithm).Type;
 
         // Assert
         Assert.Equal(Cryptography.Models.AlgorithmType.Encapsulation, type);

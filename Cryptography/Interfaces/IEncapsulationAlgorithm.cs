@@ -4,7 +4,7 @@ namespace Cryptography.Interfaces;
 
 public interface IEncapsulationAlgorithm : IAlgorithm
 {
-    AlgorithmType IAlgorithm.Type() => AlgorithmType.Encapsulation;
+    AlgorithmType IAlgorithm.Type => AlgorithmType.Encapsulation;
     
     (byte[] PublicKey, byte[] PrivateKey) GenerateKeyPair();
     

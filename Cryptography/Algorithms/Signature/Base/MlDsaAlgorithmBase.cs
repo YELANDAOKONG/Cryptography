@@ -23,7 +23,7 @@ public abstract class MlDsaAlgorithmBase : ISignatureAlgorithm
         _identifier = identifier;
     }
 
-    public string Identifier() => _identifier;
+    public string Identifier => _identifier;
 
     public (byte[] PublicKey, byte[] PrivateKey) GenerateKeyPair()
     {

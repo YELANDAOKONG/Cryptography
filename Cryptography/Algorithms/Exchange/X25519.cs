@@ -9,7 +9,7 @@ namespace Cryptography.Algorithms.Exchange;
 
 public class X25519 : XdhAlgorithmBase
 {
-    public override string Identifier() => "X25519";
+    public override string Identifier => "X25519";
 
     protected override IAsymmetricCipherKeyPairGenerator CreateKeyPairGenerator(SecureRandom random)
     {

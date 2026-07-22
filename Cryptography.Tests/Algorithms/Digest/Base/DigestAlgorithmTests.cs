@@ -1,4 +1,5 @@
 using Cryptography.Interfaces;
+using Cryptography.Models;
 
 namespace Cryptography.Tests.Algorithms.Digest.Base;
 
@@ -7,54 +8,33 @@ public abstract class DigestAlgorithmTests<T> where T : IDigestAlgorithm, new()
     protected readonly T Algorithm = new();
 
     protected abstract string ExpectedIdentifier { get; }
+
     protected abstract int ExpectedHashSize { get; }
 
     [Fact]
-    public void Identifier_ShouldBeCorrect()
+    public void Metadata_ShouldBeCorrect()
     {
-        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier());
-    }
-
-    [Fact]
-    public void Type_ShouldBeDigest()
-    {
-        Assert.Equal(Cryptography.Models.AlgorithmType.Digest, Algorithm.Type());
+        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier);
+        Assert.Equal(AlgorithmType.Digest, Algorithm.Type);
+        Assert.Equal(ExpectedHashSize, Algorithm.DigestSizeBytes);
     }
 
     [Fact]
     public void Compute_WithStream_ShouldReturnCorrectLength()
     {
-        // Arrange
-        var data = "Stream Test Data"u8.ToArray();
-        using var stream = new MemoryStream(data);
+        using var stream = new MemoryStream("Stream Test Data"u8.ToArray());
 
-        // Act
         var result = Algorithm.Compute(stream);
 
-        // Assert
         Assert.Equal(ExpectedHashSize, result.Length);
     }
 
     [Fact]
-    public void Compute_WithTruncatedLength_ShouldReturnSubset()
+    public void Compute_StreamAndByteArray_ShouldMatch()
     {
-        // Arrange
-        var data = "Truncate Test"u8.ToArray();
-        var requestedLength = ExpectedHashSize / 2;
+        var data = "same input"u8.ToArray();
+        using var stream = new MemoryStream(data);
 
-        // Act
-        var fullHash = Algorithm.Compute(data);
-        var truncatedHash = Algorithm.Compute(data, outputLength: requestedLength);
-
-        // Assert
-        Assert.Equal(requestedLength, truncatedHash.Length);
-        Assert.Equal(fullHash[..requestedLength], truncatedHash);
-    }
-    
-    [Fact]
-    public void Compute_WithExcessiveLength_ShouldThrow()
-    {
-        var data = Array.Empty<byte>();
-        Assert.Throws<ArgumentException>(() => Algorithm.Compute(data, outputLength: ExpectedHashSize + 1));
+        Assert.Equal(Algorithm.Compute(data), Algorithm.Compute(stream));
     }
 }

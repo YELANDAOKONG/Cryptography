@@ -4,7 +4,7 @@ namespace Cryptography.Interfaces;
 
 public interface IAuthenticationAlgorithm : IAlgorithm
 {
-    AlgorithmType IAlgorithm.Type() => AlgorithmType.Authentication;
+    AlgorithmType IAlgorithm.Type => AlgorithmType.Authentication;
 
     /// <summary>
     /// Computes the authentication tag (MAC) for the given data using the specified key.

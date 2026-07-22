@@ -1,173 +1,217 @@
 using System.Security.Cryptography;
+
 using Cryptography.Interfaces;
+using Cryptography.Models;
+
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Parameters;
 
 namespace Cryptography.Algorithms.Encryption.Base;
 
-public abstract class GcmAlgorithmBase : IEncryptionAlgorithm
+public abstract class GcmAlgorithmBase : IAuthenticatedEncryptionAlgorithm
 {
     private const int MacSizeBits = 128;
-    private const int MacSizeBytes = MacSizeBits / 8;
-    private const int DefaultIvSize = 12; // Standard 96-bit IV for GCM
+    private const int DefaultNonceSizeBytes = 12;
 
-    public abstract string Identifier();
-    
+    public abstract string Identifier { get; }
+
+    public int KeySizeBytes => DefaultKeySizeBits / 8;
+
+    public int NonceSizeBytes => DefaultNonceSizeBytes;
+
+    public int TagSizeBytes => MacSizeBits / 8;
+
     protected abstract IBlockCipher CreateBlockCipher();
-    
+
     protected virtual int DefaultKeySizeBits => 256;
 
-    public byte[] GenerateKey(int keySizeInBits = 0)
+    public byte[] GenerateKey() => RandomNumberGenerator.GetBytes(KeySizeBytes);
+
+    public byte[] GenerateNonce() => RandomNumberGenerator.GetBytes(NonceSizeBytes);
+
+    public AuthenticatedEncryptionResult Encrypt(
+        byte[] plaintext,
+        byte[] key,
+        byte[]? nonce = null,
+        byte[]? associatedData = null)
     {
-        if (keySizeInBits == 0) keySizeInBits = DefaultKeySizeBits;
-        return RandomNumberGenerator.GetBytes(keySizeInBits / 8);
+        ArgumentNullException.ThrowIfNull(plaintext);
+        ValidateKey(key);
+
+        nonce ??= GenerateNonce();
+        ValidateNonce(nonce);
+
+        var cipher = CreateCipher(forEncryption: true, key, nonce, associatedData);
+        var outputBuffer = new byte[cipher.GetOutputSize(plaintext.Length)];
+        var outputLength = cipher.ProcessBytes(plaintext, 0, plaintext.Length, outputBuffer, 0);
+        outputLength += cipher.DoFinal(outputBuffer, outputLength);
+
+        var cipherTextLength = outputLength - TagSizeBytes;
+        var cipherText = outputBuffer[..cipherTextLength];
+        var tag = outputBuffer[cipherTextLength..outputLength];
+        return new AuthenticatedEncryptionResult(cipherText, tag, nonce);
     }
 
-    public byte[] GenerateIv(int length = 0)
-    {
-        if (length == 0) length = DefaultIvSize;
-        return RandomNumberGenerator.GetBytes(length);
-    }
-
-    public (byte[] CipherText, byte[]? Tag, byte[]? Iv) Encrypt(byte[] data, byte[] key, byte[]? iv = null)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        ArgumentNullException.ThrowIfNull(key);
-
-        iv ??= GenerateIv();
-        
-        var cipher = new GcmBlockCipher(CreateBlockCipher());
-        var parameters = new AeadParameters(new KeyParameter(key), MacSizeBits, iv);
-        cipher.Init(true, parameters);
-
-        var outputSize = cipher.GetOutputSize(data.Length);
-        var outputBuffer = new byte[outputSize];
-        
-        var len = cipher.ProcessBytes(data, 0, data.Length, outputBuffer, 0);
-        len += cipher.DoFinal(outputBuffer, len);
-
-        // BouncyCastle appends the tag to the ciphertext. We need to split it.
-        if (len < MacSizeBytes)
-        {
-            throw new CryptographicException("Encryption failed: Output is too short to contain a MAC.");
-        }
-
-        var tag = new byte[MacSizeBytes];
-        var cipherText = new byte[len - MacSizeBytes];
-        
-        Array.Copy(outputBuffer, len - MacSizeBytes, tag, 0, MacSizeBytes);
-        Array.Copy(outputBuffer, 0, cipherText, 0, len - MacSizeBytes);
-
-        return (cipherText, tag, iv);
-    }
-
-    public byte[] Decrypt(byte[] cipherText, byte[] key, byte[]? iv = null, byte[]? tag = null)
+    public byte[] Decrypt(
+        byte[] cipherText,
+        byte[] key,
+        byte[] nonce,
+        byte[] tag,
+        byte[]? associatedData = null)
     {
         ArgumentNullException.ThrowIfNull(cipherText);
-        ArgumentNullException.ThrowIfNull(key);
-        
-        if (iv is null) throw new ArgumentNullException(nameof(iv), "IV is required for GCM decryption.");
-        if (tag is null) throw new ArgumentNullException(nameof(tag), "Tag is required for GCM decryption.");
+        ValidateKey(key);
+        ValidateNonce(nonce);
+        ValidateTag(tag);
 
-        var cipher = new GcmBlockCipher(CreateBlockCipher());
-        var parameters = new AeadParameters(new KeyParameter(key), MacSizeBits, iv);
-        cipher.Init(false, parameters);
+        var input = new byte[cipherText.Length + tag.Length];
+        cipherText.CopyTo(input, 0);
+        tag.CopyTo(input, cipherText.Length);
 
-        // Reconstruct BC input: CipherText + Tag
-        var inputLength = cipherText.Length + tag.Length;
-        var inputBuffer = new byte[inputLength];
-        Array.Copy(cipherText, 0, inputBuffer, 0, cipherText.Length);
-        Array.Copy(tag, 0, inputBuffer, cipherText.Length, tag.Length);
+        var cipher = CreateCipher(forEncryption: false, key, nonce, associatedData);
+        var outputBuffer = new byte[cipher.GetOutputSize(input.Length)];
 
-        var outputSize = cipher.GetOutputSize(inputLength);
-        var outputBuffer = new byte[outputSize];
-
-        try 
-        {
-            var len = cipher.ProcessBytes(inputBuffer, 0, inputLength, outputBuffer, 0);
-            len += cipher.DoFinal(outputBuffer, len);
-            
-            return outputBuffer[..len];
-        }
-        catch (InvalidCipherTextException)
-        {
-            throw new CryptographicException("Decryption failed. The tag doesn't match the data (Tampering detected).");
-        }
-    }
-
-    public (byte[]? Tag, byte[]? Iv) Encrypt(Stream inputStream, Stream outputStream, byte[] key, byte[]? iv = null)
-    {
-        ArgumentNullException.ThrowIfNull(inputStream);
-        ArgumentNullException.ThrowIfNull(outputStream);
-        ArgumentNullException.ThrowIfNull(key);
-
-        iv ??= GenerateIv();
-
-        var cipher = new GcmBlockCipher(CreateBlockCipher());
-        var parameters = new AeadParameters(new KeyParameter(key), MacSizeBits, iv);
-        cipher.Init(true, parameters);
-
-        var buffer = new byte[4096];
-        var outputBuffer = new byte[4096 + 16]; // Allow space for expansion
-        int read;
-        
-        while ((read = inputStream.Read(buffer)) > 0)
-        {
-            var len = cipher.ProcessBytes(buffer, 0, read, outputBuffer, 0);
-            if (len > 0) outputStream.Write(outputBuffer, 0, len);
-        }
-
-        var finalBuffer = new byte[MacSizeBytes + 16];
-        var finalLen = cipher.DoFinal(finalBuffer, 0);
-        
-        // The last MacSizeBytes of the final output is the Tag.
-        // The rest is the remaining ciphertext.
-        var cipherPartLen = finalLen - MacSizeBytes;
-        
-        if (cipherPartLen > 0) outputStream.Write(finalBuffer, 0, cipherPartLen);
-        
-        var tag = new byte[MacSizeBytes];
-        Array.Copy(finalBuffer, cipherPartLen, tag, 0, MacSizeBytes);
-
-        return (tag, iv);
-    }
-
-    public void Decrypt(Stream inputStream, Stream outputStream, byte[] key, byte[]? iv = null, byte[]? tag = null)
-    {
-        ArgumentNullException.ThrowIfNull(inputStream);
-        ArgumentNullException.ThrowIfNull(outputStream);
-        ArgumentNullException.ThrowIfNull(key);
-        if (iv is null) throw new ArgumentNullException(nameof(iv), "IV is required for GCM decryption.");
-        if (tag is null) throw new ArgumentNullException(nameof(tag), "Tag is required for GCM decryption.");
-
-        var cipher = new GcmBlockCipher(CreateBlockCipher());
-        var parameters = new AeadParameters(new KeyParameter(key), MacSizeBits, iv);
-        cipher.Init(false, parameters);
-
-        // Process stream content
-        var buffer = new byte[4096];
-        var outputBuffer = new byte[4096 + 16];
-        int read;
-        
-        while ((read = inputStream.Read(buffer)) > 0)
-        {
-            var len = cipher.ProcessBytes(buffer, 0, read, outputBuffer, 0);
-            if (len > 0) outputStream.Write(outputBuffer, 0, len);
-        }
-        
-        // Feed the tag into the cipher logic to verify integrity
-        var tagLen = cipher.ProcessBytes(tag, 0, tag.Length, outputBuffer, 0);
-        if (tagLen > 0) outputStream.Write(outputBuffer, 0, tagLen);
-        
         try
         {
-            var finalLen = cipher.DoFinal(outputBuffer, 0);
-            if (finalLen > 0) outputStream.Write(outputBuffer, 0, finalLen);
+            var outputLength = cipher.ProcessBytes(input, 0, input.Length, outputBuffer, 0);
+            outputLength += cipher.DoFinal(outputBuffer, outputLength);
+            return outputBuffer[..outputLength];
         }
-        catch (InvalidCipherTextException)
+        catch (InvalidCipherTextException exception)
         {
-            throw new CryptographicException("Decryption failed. The tag doesn't match the data.");
+            throw new CryptographicException("Decryption failed because authentication did not succeed.", exception);
+        }
+    }
+
+    public AuthenticatedEncryptionMetadata Encrypt(
+        Stream inputStream,
+        Stream outputStream,
+        byte[] key,
+        byte[]? nonce = null,
+        byte[]? associatedData = null)
+    {
+        ArgumentNullException.ThrowIfNull(inputStream);
+        ArgumentNullException.ThrowIfNull(outputStream);
+        ValidateKey(key);
+
+        nonce ??= GenerateNonce();
+        ValidateNonce(nonce);
+
+        var cipher = CreateCipher(forEncryption: true, key, nonce, associatedData);
+        var inputBuffer = new byte[4096];
+        var outputBuffer = new byte[4112];
+        int bytesRead;
+
+        while ((bytesRead = inputStream.Read(inputBuffer, 0, inputBuffer.Length)) > 0)
+        {
+            var outputLength = cipher.ProcessBytes(inputBuffer, 0, bytesRead, outputBuffer, 0);
+            if (outputLength > 0)
+            {
+                outputStream.Write(outputBuffer, 0, outputLength);
+            }
+        }
+
+        var finalBuffer = new byte[TagSizeBytes + 16];
+        var finalLength = cipher.DoFinal(finalBuffer, 0);
+        var cipherTextLength = finalLength - TagSizeBytes;
+        if (cipherTextLength > 0)
+        {
+            outputStream.Write(finalBuffer, 0, cipherTextLength);
+        }
+
+        var tag = finalBuffer[cipherTextLength..finalLength];
+        return new AuthenticatedEncryptionMetadata(tag, nonce);
+    }
+
+    public void Decrypt(
+        Stream inputStream,
+        Stream outputStream,
+        byte[] key,
+        byte[] nonce,
+        byte[] tag,
+        byte[]? associatedData = null)
+    {
+        ArgumentNullException.ThrowIfNull(inputStream);
+        ArgumentNullException.ThrowIfNull(outputStream);
+        ValidateKey(key);
+        ValidateNonce(nonce);
+        ValidateTag(tag);
+
+        var cipher = CreateCipher(forEncryption: false, key, nonce, associatedData);
+        var inputBuffer = new byte[4096];
+        var outputBuffer = new byte[4112];
+        using var plaintextBuffer = new MemoryStream();
+
+        try
+        {
+            int bytesRead;
+            while ((bytesRead = inputStream.Read(inputBuffer, 0, inputBuffer.Length)) > 0)
+            {
+                var outputLength = cipher.ProcessBytes(inputBuffer, 0, bytesRead, outputBuffer, 0);
+                if (outputLength > 0)
+                {
+                    plaintextBuffer.Write(outputBuffer, 0, outputLength);
+                }
+            }
+
+            var tagOutputLength = cipher.ProcessBytes(tag, 0, tag.Length, outputBuffer, 0);
+            if (tagOutputLength > 0)
+            {
+                plaintextBuffer.Write(outputBuffer, 0, tagOutputLength);
+            }
+
+            var finalLength = cipher.DoFinal(outputBuffer, 0);
+            if (finalLength > 0)
+            {
+                plaintextBuffer.Write(outputBuffer, 0, finalLength);
+            }
+        }
+        catch (InvalidCipherTextException exception)
+        {
+            throw new CryptographicException("Decryption failed because authentication did not succeed.", exception);
+        }
+
+        plaintextBuffer.Position = 0;
+        plaintextBuffer.CopyTo(outputStream);
+    }
+
+    private GcmBlockCipher CreateCipher(
+        bool forEncryption,
+        byte[] key,
+        byte[] nonce,
+        byte[]? associatedData)
+    {
+        var cipher = new GcmBlockCipher(CreateBlockCipher());
+        var parameters = new AeadParameters(new KeyParameter(key), MacSizeBits, nonce, associatedData);
+        cipher.Init(forEncryption, parameters);
+        return cipher;
+    }
+
+    private void ValidateKey(byte[] key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (key.Length != KeySizeBytes)
+        {
+            throw new ArgumentException($"Key must be {KeySizeBytes} bytes.", nameof(key));
+        }
+    }
+
+    private void ValidateNonce(byte[] nonce)
+    {
+        ArgumentNullException.ThrowIfNull(nonce);
+        if (nonce.Length != NonceSizeBytes)
+        {
+            throw new ArgumentException($"Nonce must be {NonceSizeBytes} bytes.", nameof(nonce));
+        }
+    }
+
+    private void ValidateTag(byte[] tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        if (tag.Length != TagSizeBytes)
+        {
+            throw new ArgumentException($"Tag must be {TagSizeBytes} bytes.", nameof(tag));
         }
     }
 }

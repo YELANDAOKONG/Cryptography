@@ -23,7 +23,7 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
     [Fact]
     public void Identifier_ShouldReturnCorrectName()
     {
-        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier());
+        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier);
     }
 
     [Fact]

@@ -1,29 +1,22 @@
-using System.Security.Cryptography;
 using Cryptography.Interfaces;
+
+using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
 
 namespace Cryptography.Algorithms.Derivation.Base;
 
-public abstract class HkdfBase : IDerivationAlgorithm
+public abstract class HkdfBase : IKeyDerivationAlgorithm
 {
-    public abstract string Identifier();
-    
-    protected abstract HashAlgorithmName HashAlgorithmName { get; }
+    public abstract string Identifier { get; }
 
-    public byte[] GenerateSalt(int length = 32)
-    {
-        if (length <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(length), "Salt length must be greater than zero.");
-        }
-
-        return RandomNumberGenerator.GetBytes(length);
-    }
+    protected abstract IDigest CreateDigest();
 
     public byte[] DeriveKey(
         byte[] inputKeyMaterial,
+        int outputLength,
         byte[]? salt = null,
-        int outputLength = 32,
-        byte[]? info = null)
+        byte[]? context = null)
     {
         ArgumentNullException.ThrowIfNull(inputKeyMaterial);
 
@@ -37,13 +30,11 @@ public abstract class HkdfBase : IDerivationAlgorithm
             throw new ArgumentOutOfRangeException(nameof(outputLength), "Output length must be greater than zero.");
         }
         
-        // .NET's HKDF implementation handles null/empty salt and info correctly according to RFC 5869
-        return HKDF.DeriveKey(
-            HashAlgorithmName, 
-            inputKeyMaterial, 
-            outputLength, 
-            salt, 
-            info
-        );
+        var generator = new HkdfBytesGenerator(CreateDigest());
+        generator.Init(new HkdfParameters(inputKeyMaterial, salt, context));
+
+        var output = new byte[outputLength];
+        generator.GenerateBytes(output, 0, output.Length);
+        return output;
     }
 }

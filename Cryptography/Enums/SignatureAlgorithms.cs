@@ -15,7 +15,6 @@ public enum SignatureAlgorithms
     HashMlDsa87,
 
     // ECDSA - NIST P256
-    EcdsaNistP256,
     EcdsaNistP256Sha256,
     EcdsaNistP256Sha384,
     EcdsaNistP256Sha512,
@@ -24,7 +23,6 @@ public enum SignatureAlgorithms
     EcdsaNistP256Sha3512,
 
     // ECDSA - NIST P384
-    EcdsaNistP384,
     EcdsaNistP384Sha256,
     EcdsaNistP384Sha384,
     EcdsaNistP384Sha512,
@@ -33,7 +31,6 @@ public enum SignatureAlgorithms
     EcdsaNistP384Sha3512,
 
     // ECDSA - NIST P521
-    EcdsaNistP521,
     EcdsaNistP521Sha256,
     EcdsaNistP521Sha384,
     EcdsaNistP521Sha512,
@@ -42,7 +39,6 @@ public enum SignatureAlgorithms
     EcdsaNistP521Sha3512,
 
     // ECDSA - Brainpool P256
-    EcdsaBrainpoolP256,
     EcdsaBrainpoolP256Sha256,
     EcdsaBrainpoolP256Sha384,
     EcdsaBrainpoolP256Sha512,
@@ -51,7 +47,6 @@ public enum SignatureAlgorithms
     EcdsaBrainpoolP256Sha3512,
 
     // ECDSA - Brainpool P384
-    EcdsaBrainpoolP384,
     EcdsaBrainpoolP384Sha256,
     EcdsaBrainpoolP384Sha384,
     EcdsaBrainpoolP384Sha512,
@@ -60,7 +55,6 @@ public enum SignatureAlgorithms
     EcdsaBrainpoolP384Sha3512,
 
     // ECDSA - Brainpool P512
-    EcdsaBrainpoolP512,
     EcdsaBrainpoolP512Sha256,
     EcdsaBrainpoolP512Sha384,
     EcdsaBrainpoolP512Sha512,
@@ -69,7 +63,6 @@ public enum SignatureAlgorithms
     EcdsaBrainpoolP512Sha3512,
 
     // ECDSA - Secp256k1
-    EcdsaSecp256K1,
     EcdsaSecp256K1Sha256,
     EcdsaSecp256K1Sha384,
     EcdsaSecp256K1Sha512,

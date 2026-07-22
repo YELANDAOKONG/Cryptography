@@ -19,7 +19,7 @@ public abstract class MlKemBase : IEncapsulationAlgorithm
         _random = new SecureRandom();
     }
 
-    public abstract string Identifier();
+    public abstract string Identifier { get; }
 
     public (byte[] PublicKey, byte[] PrivateKey) GenerateKeyPair()
     {

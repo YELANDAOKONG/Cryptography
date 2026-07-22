@@ -6,7 +6,7 @@ namespace Cryptography.Algorithms.Encryption;
 
 public class Aes192Cbc : CbcAlgorithmBase
 {
-    public override string Identifier() => "AES-192-CBC";
+    public override string Identifier => "AES-192-CBC";
     protected override IBlockCipher CreateBlockCipher() => new AesEngine();
     protected override int DefaultKeySizeBits => 192;
 }

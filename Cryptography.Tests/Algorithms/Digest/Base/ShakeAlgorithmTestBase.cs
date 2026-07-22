@@ -1,80 +1,56 @@
 using Cryptography.Interfaces;
+using Cryptography.Models;
 
 namespace Cryptography.Tests.Algorithms.Digest.Base;
 
-public abstract class ShakeAlgorithmTestBase<T> where T : IDigestAlgorithm, new()
+public abstract class ShakeAlgorithmTestBase<T>
+    where T : IExtendableOutputAlgorithm, new()
 {
     protected readonly T Algorithm = new();
-    
+
     protected abstract string ExpectedIdentifier { get; }
+
     protected abstract int DefaultLength { get; }
 
     [Fact]
-    public void Identifier_ShouldReturnCorrectName()
+    public void Metadata_ShouldBeCorrect()
     {
-        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier());
-    }
-
-    [Fact]
-    public void Compute_WithDefaultLength_ShouldReturnCorrectSize()
-    {
-        // Arrange
-        var data = new byte[10];
-        new Random().NextBytes(data);
-
-        // Act
-        var result = Algorithm.Compute(data);
-
-        // Assert
-        Assert.Equal(DefaultLength, result.Length);
+        Assert.Equal(ExpectedIdentifier, Algorithm.Identifier);
+        Assert.Equal(AlgorithmType.Digest, Algorithm.Type);
+        Assert.Equal(DefaultLength, Algorithm.DefaultOutputSizeBytes);
     }
 
     [Theory]
     [InlineData(10)]
     [InlineData(100)]
-    [InlineData(1000)] // Test XOF property (length > internal state/default)
-    public void Compute_WithCustomLength_ShouldReturnExactSize(int requestedLength)
+    [InlineData(1000)]
+    public void Compute_WithRequestedLength_ShouldReturnExactSize(int requestedLength)
     {
-        // Arrange
-        var data = new byte[32];
-        new Random().NextBytes(data);
+        var result = Algorithm.Compute(Random.Shared.GetItems<byte>([1, 2, 3, 4], 32), requestedLength);
 
-        // Act
-        var result = Algorithm.Compute(data, requestedLength);
-
-        // Assert
         Assert.Equal(requestedLength, result.Length);
     }
 
     [Fact]
     public void Compute_StreamAndByteArray_ShouldReturnSameResult()
     {
-        // Arrange
-        var data = new byte[256];
-        new Random().NextBytes(data);
+        var data = Random.Shared.GetItems<byte>([1, 2, 3, 4], 256);
         using var stream = new MemoryStream(data);
 
-        // Act
-        var resultBytes = Algorithm.Compute(data, 64);
-        var resultStream = Algorithm.Compute(stream, 64);
-
-        // Assert
-        Assert.Equal(resultBytes, resultStream);
+        Assert.Equal(Algorithm.Compute(data, 64), Algorithm.Compute(stream, 64));
     }
 
     [Fact]
     public void Compute_SameInput_ShouldBeDeterministic()
     {
-        // Arrange
-        var data = new byte[32];
-        new Random().NextBytes(data);
-        var length = 128;
+        var data = "deterministic"u8.ToArray();
 
-        // Act
-        var run1 = Algorithm.Compute(data, length);
-        var run2 = Algorithm.Compute(data, length);
+        Assert.Equal(Algorithm.Compute(data, 128), Algorithm.Compute(data, 128));
+    }
 
-        // Assert
-        Assert.Equal(run1, run2);
+    [Fact]
+    public void Compute_WithInvalidLength_ShouldThrow()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Algorithm.Compute([], 0));
     }
 }

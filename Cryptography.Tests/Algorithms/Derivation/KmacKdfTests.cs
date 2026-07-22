@@ -10,8 +10,8 @@ public class KmacKdfTests
     [Fact]
     public void AlgorithmType_ShouldBeDerivation()
     {
-        IDerivationAlgorithm algo = new Kmac256Kdf();
-        Assert.Equal(AlgorithmType.Derivation, algo.Type());
+        IKeyDerivationAlgorithm algo = new Kmac256Kdf();
+        Assert.Equal(AlgorithmType.Derivation, algo.Type);
     }
 
     [Fact]
@@ -23,16 +23,16 @@ public class KmacKdfTests
         var info = System.Text.Encoding.UTF8.GetBytes("info");
 
         // Case 1: Key only
-        var out1 = kdf.DeriveKey(key, null, 32, null);
+        var out1 = kdf.DeriveKey(key, 32);
         
         // Case 2: Key + Salt
-        var out2 = kdf.DeriveKey(key, salt, 32, null);
+        var out2 = kdf.DeriveKey(key, 32, salt);
         
         // Case 3: Key + Info
-        var out3 = kdf.DeriveKey(key, null, 32, info);
+        var out3 = kdf.DeriveKey(key, 32, context: info);
         
         // Case 4: Key + Salt + Info
-        var out4 = kdf.DeriveKey(key, salt, 32, info);
+        var out4 = kdf.DeriveKey(key, 32, salt, info);
 
         // All should be unique
         Assert.NotEqual(out1, out2);
@@ -50,8 +50,8 @@ public class KmacKdfTests
         var kdfA = new Kmac256Kdf("Domain-A");
         var kdfB = new Kmac256Kdf("Domain-B");
 
-        var outA = kdfA.DeriveKey(key, salt);
-        var outB = kdfB.DeriveKey(key, salt);
+        var outA = kdfA.DeriveKey(key, 32, salt);
+        var outB = kdfB.DeriveKey(key, 32, salt);
 
         Assert.NotEqual(outA, outB);
     }
@@ -63,7 +63,7 @@ public class KmacKdfTests
         var key = new byte[32];
 
         // Should support deriving a very long key (e.g., for AES-256 + HMAC keys)
-        var derived = kdf.DeriveKey(key, null, 64); 
+        var derived = kdf.DeriveKey(key, 64);
         
         Assert.Equal(64, derived.Length);
     }

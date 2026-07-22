@@ -10,15 +10,15 @@ public class KmacTests
     public void Kmac128_ShouldHaveCorrectIdentifier()
     {
         var algo = new Kmac128();
-        Assert.Equal("KMAC-128", algo.Identifier());
-        Assert.Equal(Cryptography.Models.AlgorithmType.Authentication, ((IAlgorithm)algo).Type());
+        Assert.Equal("KMAC-128", algo.Identifier);
+        Assert.Equal(Cryptography.Models.AlgorithmType.Authentication, ((IAlgorithm)algo).Type);
     }
 
     [Fact]
     public void Kmac256_ShouldHaveCorrectIdentifier()
     {
         var algo = new Kmac256();
-        Assert.Equal("KMAC-256", algo.Identifier());
+        Assert.Equal("KMAC-256", algo.Identifier);
     }
 
     [Fact]

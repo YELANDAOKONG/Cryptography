@@ -1,5 +1,8 @@
 using System.Security.Cryptography;
+
 using Cryptography.Interfaces;
+using Cryptography.Models;
+
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Paddings;
@@ -7,135 +10,141 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 namespace Cryptography.Algorithms.Encryption.Base;
 
-public abstract class CbcAlgorithmBase : IEncryptionAlgorithm
+public abstract class CbcAlgorithmBase : ICbcEncryptionAlgorithm
 {
-    public abstract string Identifier();
-    
+    public abstract string Identifier { get; }
+
+    public int KeySizeBytes => DefaultKeySizeBits / 8;
+
+    public int IvSizeBytes => BlockSizeBytes;
+
     protected abstract IBlockCipher CreateBlockCipher();
-    
+
     protected virtual int DefaultKeySizeBits => 256;
-    
-    protected virtual int BlockSizeBytes => 16; // 128 bits default
 
-    public byte[] GenerateKey(int keySizeInBits = 0)
-    {
-        if (keySizeInBits == 0) keySizeInBits = DefaultKeySizeBits;
-        return RandomNumberGenerator.GetBytes(keySizeInBits / 8);
-    }
+    protected virtual int BlockSizeBytes => 16;
 
-    public byte[] GenerateIv(int length = 0)
-    {
-        if (length == 0) length = BlockSizeBytes;
-        return RandomNumberGenerator.GetBytes(length);
-    }
+    public byte[] GenerateKey() => RandomNumberGenerator.GetBytes(KeySizeBytes);
 
-    public (byte[] CipherText, byte[]? Tag, byte[]? Iv) Encrypt(byte[] data, byte[] key, byte[]? iv = null)
+    public byte[] GenerateIv() => RandomNumberGenerator.GetBytes(IvSizeBytes);
+
+    public SymmetricEncryptionResult Encrypt(byte[] plaintext, byte[] key, byte[]? iv = null)
     {
-        ArgumentNullException.ThrowIfNull(data);
-        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(plaintext);
+        ValidateKey(key);
 
         iv ??= GenerateIv();
+        ValidateIv(iv);
 
-        var cbcCipher = new CbcBlockCipher(CreateBlockCipher());
-        var cipher = new PaddedBufferedBlockCipher(cbcCipher, new Pkcs7Padding());
-        
-        var parameters = new ParametersWithIV(new KeyParameter(key), iv);
-        cipher.Init(true, parameters);
+        var cipher = CreateCipher(forEncryption: true, key, iv);
+        var outputBuffer = new byte[cipher.GetOutputSize(plaintext.Length)];
+        var outputLength = cipher.ProcessBytes(plaintext, 0, plaintext.Length, outputBuffer, 0);
+        outputLength += cipher.DoFinal(outputBuffer, outputLength);
 
-        var outputSize = cipher.GetOutputSize(data.Length);
-        var outputBuffer = new byte[outputSize];
-        
-        var len = cipher.ProcessBytes(data, 0, data.Length, outputBuffer, 0);
-        len += cipher.DoFinal(outputBuffer, len);
-
-        return (outputBuffer[..len], null, iv);
+        return new SymmetricEncryptionResult(outputBuffer[..outputLength], iv);
     }
 
-    public byte[] Decrypt(byte[] cipherText, byte[] key, byte[]? iv = null, byte[]? tag = null)
+    public byte[] Decrypt(byte[] cipherText, byte[] key, byte[] iv)
     {
         ArgumentNullException.ThrowIfNull(cipherText);
-        ArgumentNullException.ThrowIfNull(key);
-        // IV is required for CBC to decrypt correctly, though some impls might assume zero IV. 
-        // We enforce explicit IV for security.
-        if (iv is null) throw new ArgumentNullException(nameof(iv), "IV is required for CBC decryption.");
+        ValidateKey(key);
+        ValidateIv(iv);
 
-        var cbcCipher = new CbcBlockCipher(CreateBlockCipher());
-        var cipher = new PaddedBufferedBlockCipher(cbcCipher, new Pkcs7Padding());
-        
-        var parameters = new ParametersWithIV(new KeyParameter(key), iv);
-        cipher.Init(false, parameters);
-
-        var outputSize = cipher.GetOutputSize(cipherText.Length);
-        var outputBuffer = new byte[outputSize];
+        var cipher = CreateCipher(forEncryption: false, key, iv);
+        var outputBuffer = new byte[cipher.GetOutputSize(cipherText.Length)];
 
         try
         {
-            var len = cipher.ProcessBytes(cipherText, 0, cipherText.Length, outputBuffer, 0);
-            len += cipher.DoFinal(outputBuffer, len);
-            
-            return outputBuffer[..len];
+            var outputLength = cipher.ProcessBytes(cipherText, 0, cipherText.Length, outputBuffer, 0);
+            outputLength += cipher.DoFinal(outputBuffer, outputLength);
+            return outputBuffer[..outputLength];
         }
-        catch (CryptoException)
+        catch (CryptoException exception)
         {
-            throw new CryptographicException("Decryption failed. Invalid padding or key/IV.");
+            throw new CryptographicException("Decryption failed. Invalid padding, key, or IV.", exception);
         }
     }
 
-    public (byte[]? Tag, byte[]? Iv) Encrypt(Stream inputStream, Stream outputStream, byte[] key, byte[]? iv = null)
+    public byte[] Encrypt(Stream inputStream, Stream outputStream, byte[] key, byte[]? iv = null)
     {
         ArgumentNullException.ThrowIfNull(inputStream);
         ArgumentNullException.ThrowIfNull(outputStream);
-        ArgumentNullException.ThrowIfNull(key);
+        ValidateKey(key);
 
         iv ??= GenerateIv();
+        ValidateIv(iv);
 
-        var cbcCipher = new CbcBlockCipher(CreateBlockCipher());
-        var cipher = new PaddedBufferedBlockCipher(cbcCipher, new Pkcs7Padding());
-        
-        var parameters = new ParametersWithIV(new KeyParameter(key), iv);
-        cipher.Init(true, parameters);
-
+        var cipher = CreateCipher(forEncryption: true, key, iv);
         ProcessStream(inputStream, outputStream, cipher);
-
-        return (null, iv);
+        return iv;
     }
 
-    public void Decrypt(Stream inputStream, Stream outputStream, byte[] key, byte[]? iv = null, byte[]? tag = null)
+    public void Decrypt(Stream inputStream, Stream outputStream, byte[] key, byte[] iv)
     {
         ArgumentNullException.ThrowIfNull(inputStream);
         ArgumentNullException.ThrowIfNull(outputStream);
-        ArgumentNullException.ThrowIfNull(key);
-        if (iv is null) throw new ArgumentNullException(nameof(iv));
+        ValidateKey(key);
+        ValidateIv(iv);
 
+        var cipher = CreateCipher(forEncryption: false, key, iv);
+        using var plaintextBuffer = new MemoryStream();
+        ProcessStream(inputStream, plaintextBuffer, cipher);
+        plaintextBuffer.Position = 0;
+        plaintextBuffer.CopyTo(outputStream);
+    }
+
+    private PaddedBufferedBlockCipher CreateCipher(bool forEncryption, byte[] key, byte[] iv)
+    {
         var cbcCipher = new CbcBlockCipher(CreateBlockCipher());
         var cipher = new PaddedBufferedBlockCipher(cbcCipher, new Pkcs7Padding());
-        
-        var parameters = new ParametersWithIV(new KeyParameter(key), iv);
-        cipher.Init(false, parameters);
-
-        ProcessStream(inputStream, outputStream, cipher);
+        cipher.Init(forEncryption, new ParametersWithIV(new KeyParameter(key), iv));
+        return cipher;
     }
 
     private static void ProcessStream(Stream input, Stream output, PaddedBufferedBlockCipher cipher)
     {
-        var buffer = new byte[4096];
-        var outputBuffer = new byte[4096 + 32]; // Space for padding expansion
-        int read;
-        
-        while ((read = input.Read(buffer)) > 0)
-        {
-            var len = cipher.ProcessBytes(buffer, 0, read, outputBuffer, 0);
-            if (len > 0) output.Write(outputBuffer, 0, len);
-        }
+        var inputBuffer = new byte[4096];
+        var outputBuffer = new byte[4128];
+        int bytesRead;
 
         try
         {
-            var finalLen = cipher.DoFinal(outputBuffer, 0);
-            if (finalLen > 0) output.Write(outputBuffer, 0, finalLen);
+            while ((bytesRead = input.Read(inputBuffer, 0, inputBuffer.Length)) > 0)
+            {
+                var outputLength = cipher.ProcessBytes(inputBuffer, 0, bytesRead, outputBuffer, 0);
+                if (outputLength > 0)
+                {
+                    output.Write(outputBuffer, 0, outputLength);
+                }
+            }
+
+            var finalLength = cipher.DoFinal(outputBuffer, 0);
+            if (finalLength > 0)
+            {
+                output.Write(outputBuffer, 0, finalLength);
+            }
         }
-        catch (CryptoException)
+        catch (CryptoException exception)
         {
-             throw new CryptographicException("Stream processing failed.");
+            throw new CryptographicException("Stream processing failed.", exception);
+        }
+    }
+
+    private void ValidateKey(byte[] key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (key.Length != KeySizeBytes)
+        {
+            throw new ArgumentException($"Key must be {KeySizeBytes} bytes.", nameof(key));
+        }
+    }
+
+    private void ValidateIv(byte[] iv)
+    {
+        ArgumentNullException.ThrowIfNull(iv);
+        if (iv.Length != IvSizeBytes)
+        {
+            throw new ArgumentException($"IV must be {IvSizeBytes} bytes.", nameof(iv));
         }
     }
 }

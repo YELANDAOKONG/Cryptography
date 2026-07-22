@@ -15,11 +15,9 @@ namespace Cryptography.Factory;
 
 public static class AlgorithmFactory
 {
-    // Cache mapping: (AlgorithmType, StringIdentifier) -> Specific Enum Value
     private static readonly ConcurrentDictionary<(AlgorithmType, string), Enum> IdentifierToEnumMap = new();
-    
-    // Tracks which AlgorithmTypes have already been initialized in the cache to avoid redundant scanning
-    private static readonly ConcurrentDictionary<AlgorithmType, bool> InitializedTypes = new();
+    private static readonly HashSet<AlgorithmType> InitializedTypes = [];
+    private static readonly object CacheLock = new();
 
     /// <summary>
     /// Gets a new instance of an algorithm by its Type and Enum.
@@ -36,7 +34,11 @@ public static class AlgorithmFactory
             (AlgorithmType.Encryption, EncryptionAlgorithms alg) => CreateEncryption(alg),
             (AlgorithmType.Exchange, ExchangeAlgorithms alg) => CreateExchange(alg),
             (AlgorithmType.Signature, SignatureAlgorithms alg) => CreateSignature(alg),
-            _ => throw new ArgumentException($"Undefined combination of type {type} and algorithm {algorithmEnum}")
+            (AlgorithmType.AsymmetricEncryption, AsymmetricEncryptionAlgorithms alg) =>
+                CreateAsymmetricEncryption(alg),
+            _ => throw new ArgumentException(
+                $"Undefined combination of type {type} and algorithm {algorithmEnum}.",
+                nameof(algorithmEnum))
         };
     }
 
@@ -50,16 +52,13 @@ public static class AlgorithmFactory
             throw new ArgumentException("Identifier cannot be null or empty.", nameof(identifier));
         }
 
-        // 1. Try fast lookup
         if (IdentifierToEnumMap.TryGetValue((type, identifier), out var enumValue))
         {
             return GetAlgorithm(type, enumValue);
         }
 
-        // 2. If not found, ensure the cache for this specific type is populated
         InitializeCacheForType(type);
 
-        // 3. Retry lookup
         if (IdentifierToEnumMap.TryGetValue((type, identifier), out enumValue))
         {
             return GetAlgorithm(type, enumValue);
@@ -89,15 +88,21 @@ public static class AlgorithmFactory
     public static Enum GetAlgorithmEnum(AlgorithmType type, string identifier)
     {
         if (string.IsNullOrWhiteSpace(identifier))
+        {
             throw new ArgumentException("Identifier cannot be null or empty.", nameof(identifier));
+        }
 
         if (IdentifierToEnumMap.TryGetValue((type, identifier), out var enumValue))
+        {
             return enumValue;
+        }
 
         InitializeCacheForType(type);
 
         if (IdentifierToEnumMap.TryGetValue((type, identifier), out enumValue))
+        {
             return enumValue;
+        }
 
         throw new NotSupportedException($"Algorithm with identifier '{identifier}' is not supported for type {type}.");
     }
@@ -111,71 +116,59 @@ public static class AlgorithmFactory
         return (TEnum)enumValue;
     }
 
-    // --- Cache Initialization ---
-
     private static void InitializeCacheForType(AlgorithmType type)
     {
-        // Double-check locking pattern to ensure we only scan each type once
-        if (InitializedTypes.ContainsKey(type))
+        lock (CacheLock)
         {
-            return;
-        }
+            if (InitializedTypes.Contains(type))
+            {
+                return;
+            }
 
-        switch (type)
-        {
-            case AlgorithmType.Authentication:
-                RegisterAll<AuthenticationAlgorithms>(type, CreateAuthentication);
-                break;
-            case AlgorithmType.Derivation:
-                RegisterAll<DerivationAlgorithms>(type, CreateDerivation);
-                break;
-            case AlgorithmType.Digest:
-                RegisterAll<DigestAlgorithms>(type, CreateDigest);
-                break;
-            case AlgorithmType.Encapsulation:
-                RegisterAll<EncapsulationAlgorithms>(type, CreateEncapsulation);
-                break;
-            case AlgorithmType.Encoding:
-                RegisterAll<EncodingAlgorithms>(type, CreateEncoding);
-                break;
-            case AlgorithmType.Encryption:
-                RegisterAll<EncryptionAlgorithms>(type, CreateEncryption);
-                break;
-            case AlgorithmType.Exchange:
-                RegisterAll<ExchangeAlgorithms>(type, CreateExchange);
-                break;
-            case AlgorithmType.Signature:
-                RegisterAll<SignatureAlgorithms>(type, CreateSignature);
-                break;
-            case AlgorithmType.Unknown:
-            default:
-                break;
-        }
+            switch (type)
+            {
+                case AlgorithmType.Authentication:
+                    RegisterAll<AuthenticationAlgorithms>(type, CreateAuthentication);
+                    break;
+                case AlgorithmType.Derivation:
+                    RegisterAll<DerivationAlgorithms>(type, CreateDerivation);
+                    break;
+                case AlgorithmType.Digest:
+                    RegisterAll<DigestAlgorithms>(type, CreateDigest);
+                    break;
+                case AlgorithmType.Encapsulation:
+                    RegisterAll<EncapsulationAlgorithms>(type, CreateEncapsulation);
+                    break;
+                case AlgorithmType.Encoding:
+                    RegisterAll<EncodingAlgorithms>(type, CreateEncoding);
+                    break;
+                case AlgorithmType.Encryption:
+                    RegisterAll<EncryptionAlgorithms>(type, CreateEncryption);
+                    break;
+                case AlgorithmType.Exchange:
+                    RegisterAll<ExchangeAlgorithms>(type, CreateExchange);
+                    break;
+                case AlgorithmType.Signature:
+                    RegisterAll<SignatureAlgorithms>(type, CreateSignature);
+                    break;
+                case AlgorithmType.AsymmetricEncryption:
+                    RegisterAll<AsymmetricEncryptionAlgorithms>(type, CreateAsymmetricEncryption);
+                    break;
+                case AlgorithmType.Unknown:
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown algorithm type.");
+            }
 
-        InitializedTypes.TryAdd(type, true);
+            InitializedTypes.Add(type);
+        }
     }
 
     private static void RegisterAll<TEnum>(AlgorithmType type, Func<TEnum, IAlgorithm> factory) where TEnum : struct, Enum
     {
         foreach (var value in Enum.GetValues<TEnum>())
         {
-            try
-            {
-                // Create a temporary instance to read the Identifier
-                var instance = factory(value);
-                var id = instance.Identifier();
-                
-                // Store the mapping: (Type, "AES-128-GCM") -> EncryptionAlgorithms.Aes128Gcm
-                IdentifierToEnumMap.TryAdd((type, id), value);
-            }
-            catch (NotImplementedException)
-            {
-                // Skip algorithms not yet implemented in the factory switch
-            }
-            catch (Exception)
-            {
-                // Skip invalid algorithms
-            }
+            var instance = factory(value);
+            IdentifierToEnumMap.TryAdd((type, instance.Identifier), value);
         }
     }
 
@@ -196,7 +189,7 @@ public static class AlgorithmFactory
         AuthenticationAlgorithms.HmacSha3384 => new HmacSha3384(),
         AuthenticationAlgorithms.HmacSha3512 => new HmacSha3512(),
         
-        _ => throw new NotImplementedException()
+        _ => throw new ArgumentOutOfRangeException(nameof(alg), alg, "Unsupported authentication algorithm.")
     };
 
     private static IDerivationAlgorithm CreateDerivation(DerivationAlgorithms alg) => alg switch
@@ -229,13 +222,12 @@ public static class AlgorithmFactory
         DerivationAlgorithms.Scrypt => new Scrypt(), // Uses default cost
         DerivationAlgorithms.Argon2Id => new Argon2Id(), // Uses default cost
 
-        _ => throw new NotImplementedException()
+        _ => throw new ArgumentOutOfRangeException(nameof(alg), alg, "Unsupported derivation algorithm.")
     };
 
 
-    private static IDigestAlgorithm CreateDigest(DigestAlgorithms alg) => alg switch
+    private static IAlgorithm CreateDigest(DigestAlgorithms alg) => alg switch
     {
-        DigestAlgorithms.Null => new Null(),
         DigestAlgorithms.Sha256 => new Sha256(),
         DigestAlgorithms.Sha384 => new Sha384(),
         DigestAlgorithms.Sha512 => new Sha512(),
@@ -246,7 +238,7 @@ public static class AlgorithmFactory
         DigestAlgorithms.Shake256 => new Shake256(),
         DigestAlgorithms.CShake128 => new CShake128(),
         DigestAlgorithms.CShake256 => new CShake256(),
-        _ => throw new NotImplementedException()
+        _ => throw new ArgumentOutOfRangeException(nameof(alg), alg, "Unsupported digest algorithm.")
     };
 
     private static IEncapsulationAlgorithm CreateEncapsulation(EncapsulationAlgorithms alg) => alg switch
@@ -254,13 +246,13 @@ public static class AlgorithmFactory
         EncapsulationAlgorithms.MlKem512 => new MlKem512(),
         EncapsulationAlgorithms.MlKem768 => new MlKem768(),
         EncapsulationAlgorithms.MlKem1024 => new MlKem1024(),
-        _ => throw new NotImplementedException()
+        _ => throw new ArgumentOutOfRangeException(nameof(alg), alg, "Unsupported encapsulation algorithm.")
     };
 
     private static IEncodingAlgorithm CreateEncoding(EncodingAlgorithms alg) => alg switch
     {
         EncodingAlgorithms.Base64 => new Base64(),
-        _ => throw new NotImplementedException()
+        _ => throw new ArgumentOutOfRangeException(nameof(alg), alg, "Unsupported encoding algorithm.")
     };
 
     private static IEncryptionAlgorithm CreateEncryption(EncryptionAlgorithms alg) => alg switch
@@ -281,7 +273,19 @@ public static class AlgorithmFactory
         EncryptionAlgorithms.Threefish512Cbc => new Threefish512Cbc(),
         EncryptionAlgorithms.Threefish1024Cbc => new Threefish1024Cbc(),
         EncryptionAlgorithms.ChaCha20Poly1305 => new ChaCha20Poly1305(),
-        _ => throw new NotImplementedException()
+        _ => throw new ArgumentOutOfRangeException(nameof(alg), alg, "Unsupported symmetric encryption algorithm.")
+    };
+
+    private static IAsymmetricEncryptionAlgorithm CreateAsymmetricEncryption(
+        AsymmetricEncryptionAlgorithms algorithm) => algorithm switch
+    {
+        AsymmetricEncryptionAlgorithms.Rsa2048OaepSha256 => new Rsa2048OaepSha256(),
+        AsymmetricEncryptionAlgorithms.Rsa3072OaepSha256 => new Rsa3072OaepSha256(),
+        AsymmetricEncryptionAlgorithms.Rsa4096OaepSha256 => new Rsa4096OaepSha256(),
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(algorithm),
+            algorithm,
+            "Unsupported asymmetric encryption algorithm.")
     };
 
 
@@ -296,7 +300,7 @@ public static class AlgorithmFactory
         ExchangeAlgorithms.EcdhSecp256K1 => new EcdhSecp256K1(),
         ExchangeAlgorithms.X25519 => new X25519(),
         ExchangeAlgorithms.X448 => new X448(),
-        _ => throw new NotImplementedException()
+        _ => throw new ArgumentOutOfRangeException(nameof(alg), alg, "Unsupported exchange algorithm.")
     };
 
     private static ISignatureAlgorithm CreateSignature(SignatureAlgorithms alg) => alg switch
@@ -311,7 +315,6 @@ public static class AlgorithmFactory
         SignatureAlgorithms.HashMlDsa87 => new HashMlDsa87(),
         
         // ECDSA NIST P256
-        SignatureAlgorithms.EcdsaNistP256 => new EcdsaNistP256(),
         SignatureAlgorithms.EcdsaNistP256Sha256 => new EcdsaNistP256Sha256(),
         SignatureAlgorithms.EcdsaNistP256Sha384 => new EcdsaNistP256Sha384(),
         SignatureAlgorithms.EcdsaNistP256Sha512 => new EcdsaNistP256Sha512(),
@@ -320,7 +323,6 @@ public static class AlgorithmFactory
         SignatureAlgorithms.EcdsaNistP256Sha3512 => new EcdsaNistP256Sha3512(),
 
         // ECDSA NIST P384
-        SignatureAlgorithms.EcdsaNistP384 => new EcdsaNistP384(),
         SignatureAlgorithms.EcdsaNistP384Sha256 => new EcdsaNistP384Sha256(),
         SignatureAlgorithms.EcdsaNistP384Sha384 => new EcdsaNistP384Sha384(),
         SignatureAlgorithms.EcdsaNistP384Sha512 => new EcdsaNistP384Sha512(),
@@ -329,7 +331,6 @@ public static class AlgorithmFactory
         SignatureAlgorithms.EcdsaNistP384Sha3512 => new EcdsaNistP384Sha3512(),
 
         // ECDSA NIST P521
-        SignatureAlgorithms.EcdsaNistP521 => new EcdsaNistP521(),
         SignatureAlgorithms.EcdsaNistP521Sha256 => new EcdsaNistP521Sha256(),
         SignatureAlgorithms.EcdsaNistP521Sha384 => new EcdsaNistP521Sha384(),
         SignatureAlgorithms.EcdsaNistP521Sha512 => new EcdsaNistP521Sha512(),
@@ -338,7 +339,6 @@ public static class AlgorithmFactory
         SignatureAlgorithms.EcdsaNistP521Sha3512 => new EcdsaNistP521Sha3512(),
 
         // ECDSA Brainpool P256
-        SignatureAlgorithms.EcdsaBrainpoolP256 => new EcdsaBrainpoolP256(),
         SignatureAlgorithms.EcdsaBrainpoolP256Sha256 => new EcdsaBrainpoolP256Sha256(),
         SignatureAlgorithms.EcdsaBrainpoolP256Sha384 => new EcdsaBrainpoolP256Sha384(),
         SignatureAlgorithms.EcdsaBrainpoolP256Sha512 => new EcdsaBrainpoolP256Sha512(),
@@ -347,7 +347,6 @@ public static class AlgorithmFactory
         SignatureAlgorithms.EcdsaBrainpoolP256Sha3512 => new EcdsaBrainpoolP256Sha3512(),
 
         // ECDSA Brainpool P384
-        SignatureAlgorithms.EcdsaBrainpoolP384 => new EcdsaBrainpoolP384(),
         SignatureAlgorithms.EcdsaBrainpoolP384Sha256 => new EcdsaBrainpoolP384Sha256(),
         SignatureAlgorithms.EcdsaBrainpoolP384Sha384 => new EcdsaBrainpoolP384Sha384(),
         SignatureAlgorithms.EcdsaBrainpoolP384Sha512 => new EcdsaBrainpoolP384Sha512(),
@@ -356,7 +355,6 @@ public static class AlgorithmFactory
         SignatureAlgorithms.EcdsaBrainpoolP384Sha3512 => new EcdsaBrainpoolP384Sha3512(),
 
         // ECDSA Brainpool P512
-        SignatureAlgorithms.EcdsaBrainpoolP512 => new EcdsaBrainpoolP512(),
         SignatureAlgorithms.EcdsaBrainpoolP512Sha256 => new EcdsaBrainpoolP512Sha256(),
         SignatureAlgorithms.EcdsaBrainpoolP512Sha384 => new EcdsaBrainpoolP512Sha384(),
         SignatureAlgorithms.EcdsaBrainpoolP512Sha512 => new EcdsaBrainpoolP512Sha512(),
@@ -365,7 +363,6 @@ public static class AlgorithmFactory
         SignatureAlgorithms.EcdsaBrainpoolP512Sha3512 => new EcdsaBrainpoolP512Sha3512(),
         
         // ECDSA Secp256k1
-        SignatureAlgorithms.EcdsaSecp256K1 => new EcdsaSecp256K1(),
         SignatureAlgorithms.EcdsaSecp256K1Sha256 => new EcdsaSecp256K1Sha256(),
         SignatureAlgorithms.EcdsaSecp256K1Sha384 => new EcdsaSecp256K1Sha384(),
         SignatureAlgorithms.EcdsaSecp256K1Sha512 => new EcdsaSecp256K1Sha512(),
@@ -443,6 +440,6 @@ public static class AlgorithmFactory
         SignatureAlgorithms.Rsa8192PssSha3384 => new Rsa8192PssSha3384(),
         SignatureAlgorithms.Rsa8192PssSha3512 => new Rsa8192PssSha3512(),
         
-        _ => throw new NotImplementedException()
+        _ => throw new ArgumentOutOfRangeException(nameof(alg), alg, "Unsupported signature algorithm.")
     };
 }

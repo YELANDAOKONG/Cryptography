@@ -6,7 +6,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 namespace Cryptography.Algorithms.Derivation;
 
-public class Argon2Id : IDerivationAlgorithm
+public class Argon2Id : IPasswordDerivationAlgorithm
 {
     private readonly int _iterations;
     private readonly int _memory;
@@ -26,21 +26,63 @@ public class Argon2Id : IDerivationAlgorithm
     /// <param name="parallelism">Number of lanes (threads).</param>
     public Argon2Id(int iterations, int memoryKb, int parallelism)
     {
+        if (iterations <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(iterations), "Iteration count must be greater than zero.");
+        }
+
+        if (memoryKb < 8)
+        {
+            throw new ArgumentOutOfRangeException(nameof(memoryKb), "Memory must be at least 8 KiB.");
+        }
+
+        if (parallelism <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(parallelism), "Parallelism must be greater than zero.");
+        }
+
         _iterations = iterations;
         _memory = memoryKb;
         _parallelism = parallelism;
     }
 
-    public string Identifier() => "ARGON2ID";
+    public string Identifier => "ARGON2ID";
 
-    public byte[] GenerateSalt(int length = 16) => RandomNumberGenerator.GetBytes(length);
+    public int DefaultSaltSizeBytes => 16;
 
-    public byte[] DeriveKey(byte[] inputKeyMaterial, byte[]? salt = null, int outputLength = 32, byte[]? info = null)
+    public byte[] GenerateSalt() => GenerateSalt(DefaultSaltSizeBytes);
+
+    public byte[] GenerateSalt(int length)
     {
-        ArgumentNullException.ThrowIfNull(inputKeyMaterial);
-        
-        if (salt is null || salt.Length < 8)
+        if (length < 8)
+        {
+            throw new ArgumentOutOfRangeException(nameof(length), "Salt length must be at least 8 bytes.");
+        }
+
+        return RandomNumberGenerator.GetBytes(length);
+    }
+
+    public byte[] DeriveKey(byte[] password, byte[] salt, int outputLength)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        ArgumentNullException.ThrowIfNull(salt);
+
+        if (password.Length == 0)
+        {
+            throw new ArgumentException("Password cannot be empty.", nameof(password));
+        }
+
+        if (salt.Length < 8)
+        {
             throw new ArgumentException("Salt must be at least 8 bytes for Argon2.", nameof(salt));
+        }
+
+        if (outputLength <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(outputLength),
+                "Output length must be greater than zero.");
+        }
 
         var parameters = new Argon2Parameters.Builder(Argon2Parameters.Argon2id)
             .WithVersion(Argon2Parameters.Version13)
@@ -49,18 +91,11 @@ public class Argon2Id : IDerivationAlgorithm
             .WithParallelism(_parallelism)
             .WithSalt(salt);
 
-        // Optional: Map 'info' to Secret or Additional data if required, 
-        // usually 'info' in generic KDFs maps to Additional data in Argon2.
-        if (info != null && info.Length > 0)
-        {
-            parameters.WithAdditional(info);
-        }
-
         var argon2 = new Argon2BytesGenerator();
         argon2.Init(parameters.Build());
 
         var output = new byte[outputLength];
-        argon2.GenerateBytes(inputKeyMaterial, output, 0, outputLength);
+        argon2.GenerateBytes(password, output, 0, outputLength);
 
         return output;
     }
