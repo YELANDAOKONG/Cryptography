@@ -13,7 +13,7 @@ public class Kmac256 : KmacAlgorithmBase
     /// Initializes KMAC256 with a specific customization string (S).
     /// </summary>
     public Kmac256(byte[]? customizationString) 
-        : base(256, customizationString, "KMAC-256") 
+        : base(256, customizationString, "KMAC-256", extendableOutput: false)
     { 
     }
 }

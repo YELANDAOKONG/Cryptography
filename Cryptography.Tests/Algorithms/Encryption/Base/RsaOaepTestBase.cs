@@ -53,4 +53,26 @@ public abstract class RsaOaepTestBase<T>
 
         Assert.Throws<CryptographicException>(() => Algorithm.Decrypt(cipherText, privateKey));
     }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void Decrypt_WrongCipherTextLength_ShouldThrow(int sizeOffset)
+    {
+        var cipherText = new byte[(Algorithm.KeySizeBits / 8) + sizeOffset];
+
+        Assert.Throws<CryptographicException>(() => Algorithm.Decrypt(cipherText, []));
+    }
+
+    [Fact]
+    public void EncryptAndDecrypt_NonRsaKeys_ShouldThrow()
+    {
+        using var otherAlgorithm = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var publicKey = otherAlgorithm.ExportSubjectPublicKeyInfo();
+        var privateKey = otherAlgorithm.ExportPkcs8PrivateKey();
+        var cipherText = new byte[Algorithm.KeySizeBits / 8];
+
+        Assert.Throws<ArgumentException>(nameof(publicKey), () => Algorithm.Encrypt([], publicKey));
+        Assert.Throws<ArgumentException>(nameof(privateKey), () => Algorithm.Decrypt(cipherText, privateKey));
+    }
 }

@@ -33,6 +33,14 @@ public abstract class SaltedDerivationAlgorithmTests<T>
         Assert.Equal(Algorithm.DefaultSaltSizeBytes, Algorithm.GenerateSalt().Length);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void GenerateSalt_NonPositiveLength_ShouldThrow(int length)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(length), () => Algorithm.GenerateSalt(length));
+    }
+
     [Fact]
     public void DeriveKey_ShouldReturnRequestedLength()
     {
@@ -48,6 +56,26 @@ public abstract class SaltedDerivationAlgorithmTests<T>
 
         Assert.ThrowsAny<ArgumentException>(() => Algorithm.DeriveKey(password, null!, 32));
         Assert.ThrowsAny<ArgumentException>(() => Algorithm.DeriveKey(password, [], 32));
+    }
+
+    [Fact]
+    public void DeriveKey_EmptyPassword_ShouldThrow()
+    {
+        var salt = new byte[Algorithm.DefaultSaltSizeBytes];
+
+        Assert.Throws<ArgumentException>("password", () => Algorithm.DeriveKey([], salt, 32));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void DeriveKey_NonPositiveOutputLength_ShouldThrow(int outputLength)
+    {
+        var password = "password"u8.ToArray();
+        var salt = new byte[Algorithm.DefaultSaltSizeBytes];
+
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(outputLength),
+            () => Algorithm.DeriveKey(password, salt, outputLength));
     }
 
     [Fact]

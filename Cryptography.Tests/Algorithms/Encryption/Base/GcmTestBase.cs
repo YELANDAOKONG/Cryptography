@@ -14,6 +14,36 @@ public abstract class GcmTestBase<T> : EncryptionAlgorithmTestBase<T>
         Assert.Equal(Algorithm.NonceSizeBytes, Algorithm.GenerateNonce().Length);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void EncryptAndDecrypt_WrongKeyOrNonceLength_ShouldThrow(int sizeOffset)
+    {
+        var key = new byte[Algorithm.KeySizeBytes];
+        var nonce = new byte[Algorithm.NonceSizeBytes];
+        var tag = new byte[Algorithm.TagSizeBytes];
+        var wrongKey = new byte[key.Length + sizeOffset];
+        var wrongNonce = new byte[nonce.Length + sizeOffset];
+        var data = Array.Empty<byte>();
+
+        Assert.Throws<ArgumentException>("key", () => Algorithm.Encrypt(data, wrongKey, nonce));
+        Assert.Throws<ArgumentException>("nonce", () => Algorithm.Encrypt(data, key, wrongNonce));
+        Assert.Throws<ArgumentException>("key", () => Algorithm.Decrypt(data, wrongKey, nonce, tag));
+        Assert.Throws<ArgumentException>("nonce", () => Algorithm.Decrypt(data, key, wrongNonce, tag));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void Decrypt_WrongTagLength_ShouldThrow(int sizeOffset)
+    {
+        var key = new byte[Algorithm.KeySizeBytes];
+        var nonce = new byte[Algorithm.NonceSizeBytes];
+        var tag = new byte[Algorithm.TagSizeBytes + sizeOffset];
+
+        Assert.Throws<ArgumentException>("tag", () => Algorithm.Decrypt([], key, nonce, tag));
+    }
+
     [Fact]
     public void RoundTrip_ByteArray_WithAssociatedData_ShouldSucceed()
     {

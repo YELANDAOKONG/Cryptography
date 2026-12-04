@@ -51,11 +51,26 @@ public sealed class SlhDsaTests
             AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(AlgorithmType.Signature, identifier));
     }
 
+    [Theory]
+    [InlineData(SignatureAlgorithms.SlhDsaSha2128F, "SLH-DSA-SHA2-128F")]
+    [InlineData(SignatureAlgorithms.HashSlhDsaSha2128F, "HASHSLH-DSA-SHA2-128F-WITH-SHA256")]
+    public void SignAndVerify_FastParameterSets_ShouldRoundTripAndRejectTampering(
+        SignatureAlgorithms algorithm,
+        string identifier)
+    {
+        AssertRoundTripAndRejectTampering(algorithm, identifier);
+    }
+
     [HeavyTheory]
     [MemberData(nameof(AlgorithmCases))]
     public void SignAndVerify_ShouldRoundTripAndRejectTampering(
         SignatureAlgorithms algorithm,
         string identifier)
+    {
+        AssertRoundTripAndRejectTampering(algorithm, identifier);
+    }
+
+    private static void AssertRoundTripAndRejectTampering(SignatureAlgorithms algorithm, string identifier)
     {
         var instance = Assert.IsAssignableFrom<ISignatureAlgorithm>(
             AlgorithmFactory.GetAlgorithm(AlgorithmType.Signature, algorithm));
@@ -68,5 +83,6 @@ public sealed class SlhDsaTests
 
         data[0] ^= byte.MaxValue;
         Assert.False(instance.Verify(data, signature, publicKey));
+        Assert.False(instance.Verify(data, signature, []));
     }
 }

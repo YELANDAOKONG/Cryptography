@@ -13,7 +13,7 @@ public class Kmac128 : KmacAlgorithmBase
     /// Initializes KMAC128 with a specific customization string (S).
     /// </summary>
     public Kmac128(byte[]? customizationString) 
-        : base(128, customizationString, "KMAC-128") 
+        : base(128, customizationString, "KMAC-128", extendableOutput: false)
     { 
     }
 }
