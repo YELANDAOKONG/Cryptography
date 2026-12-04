@@ -139,16 +139,49 @@ public static class FactoryExample
             EncryptionAlgorithms.Aes256Gcm);
     }
 
-    public static IAlgorithm CreateByIdentifier()
+    public static IAsymmetricEncryptionAlgorithm CreateByIdentifier()
     {
-        return AlgorithmFactory.GetAlgorithm(
+        return AlgorithmFactory.GetAlgorithm<IAsymmetricEncryptionAlgorithm>(
             AlgorithmType.AsymmetricEncryption,
             "RSA-2048-OAEP/SHA-256");
+    }
+
+    public static SignatureAlgorithms ResolveSignature()
+    {
+        return AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>("ED25519");
     }
 }
 ```
 
-Match the algorithm category to the enum type or string identifier. The factory reports unsupported combinations, unknown identifiers, and initialization errors.
+The generic enum lookup selects the category from the enum type. Identifiers are case-sensitive.
+
+### Browsing registered algorithms
+
+`AlgorithmCatalog.List()` lists all built-in algorithms. Pass a category to limit the results, or use `TryGetDescriptor` to look up an exact identifier. The catalog exposes the algorithm category, enum value, identifier, and implementation type without creating algorithm instances. An explicit `AlgorithmPolicy` can filter the results.
+
+```csharp
+using Cryptography.Enums;
+using Cryptography.Factory;
+using Cryptography.Interfaces;
+using Cryptography.Models;
+using Cryptography.Utilities;
+
+namespace Example;
+
+public static class CatalogExample
+{
+    public static IEnumerable<AlgorithmDescriptor> ListAllowedAead()
+    {
+        var policy = new AlgorithmPolicy();
+        policy.SetFilter(AlgorithmFilter<EncryptionAlgorithms>.CreateAllowList(
+            EncryptionAlgorithms.Aes256Gcm));
+
+        return AlgorithmCatalog.List(AlgorithmType.Encryption)
+            .Where(descriptor => descriptor.Supports<IAuthenticatedEncryptionAlgorithm>())
+            .Where(policy.IsAllowed);
+    }
+}
+```
 
 ## Private key wrapping
 

@@ -123,15 +123,7 @@ public static class CertificateValidator
             return;
         }
 
-        try
-        {
-            var algorithm = AlgorithmFactory.GetAlgorithm(key.Type, key.AlgorithmIdentifier);
-            if (algorithm.Type != key.Type)
-            {
-                AddError(errors, "key.algorithm", $"The {keyName} algorithm type does not match its metadata.");
-            }
-        }
-        catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
+        if (!AlgorithmCatalog.TryGetDescriptor(key.Type, key.AlgorithmIdentifier, out _))
         {
             AddError(errors, "key.algorithm", $"The {keyName} algorithm is not supported.");
         }

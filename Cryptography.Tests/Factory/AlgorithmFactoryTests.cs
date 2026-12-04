@@ -1,5 +1,6 @@
 using Cryptography.Enums;
 using Cryptography.Factory;
+using Cryptography.Interfaces;
 using Cryptography.Models;
 
 namespace Cryptography.Tests.Factory;
@@ -19,9 +20,47 @@ public class AlgorithmFactoryTests
     public void GetAlgorithmEnum_Generic_WithValidIdentifier_ShouldReturnTypedEnum()
     {
         var result = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
-            AlgorithmType.Signature, "ED25519");
+            "ED25519");
 
         Assert.Equal(SignatureAlgorithms.Ed25519, result);
+    }
+
+    [Fact]
+    public void GetAlgorithmEnum_Generic_WithIdentifierFromAnotherCategory_ShouldThrow()
+    {
+        Assert.Throws<NotSupportedException>(() =>
+            AlgorithmFactory.GetAlgorithmEnum<EncryptionAlgorithms>("ED25519"));
+    }
+
+    [Fact]
+    public void GetAlgorithmEnum_Generic_WithUnregisteredEnumType_ShouldThrow()
+    {
+        Assert.Throws<ArgumentException>(() => AlgorithmFactory.GetAlgorithmEnum<DayOfWeek>("ED25519"));
+    }
+
+    [Fact]
+    public void GetAlgorithm_WithEnumFromAnotherCategory_ShouldThrow()
+    {
+        Assert.Throws<ArgumentException>("algorithmEnum", () =>
+            AlgorithmFactory.GetAlgorithm(AlgorithmType.Encryption, SignatureAlgorithms.Ed25519));
+    }
+
+    [Fact]
+    public void GetAlgorithm_WithUndefinedEnumValue_ShouldThrow()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("algorithmEnum", () =>
+            AlgorithmFactory.GetAlgorithm(AlgorithmType.Signature, (SignatureAlgorithms)(-1)));
+    }
+
+    [Fact]
+    public void GetAlgorithm_Generic_RequiresRequestedInterface()
+    {
+        var algorithm = AlgorithmFactory.GetAlgorithm<IAuthenticatedEncryptionAlgorithm>(
+            AlgorithmType.Encryption, "AES-256-GCM");
+
+        Assert.Equal("AES-256-GCM", algorithm.Identifier);
+        Assert.Throws<InvalidCastException>(() =>
+            AlgorithmFactory.GetAlgorithm<IAuthenticatedEncryptionAlgorithm>(AlgorithmType.Encryption, "AES-128-CBC"));
     }
 
     [Fact]
@@ -36,7 +75,7 @@ public class AlgorithmFactoryTests
     {
         Assert.Throws<NotSupportedException>(() =>
             AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
-                AlgorithmType.Signature, "NONEXISTENT"));
+                "NONEXISTENT"));
     }
 
     [Fact]
@@ -94,7 +133,7 @@ public class AlgorithmFactoryTests
     public void GetAlgorithmEnum_ShouldResolveEncryptionIdentifier()
     {
         var result = AlgorithmFactory.GetAlgorithmEnum<EncryptionAlgorithms>(
-            AlgorithmType.Encryption, "AES-256-GCM");
+            "AES-256-GCM");
 
         Assert.Equal(EncryptionAlgorithms.Aes256Gcm, result);
     }
@@ -107,7 +146,6 @@ public class AlgorithmFactoryTests
         string identifier)
     {
         var result = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
-            AlgorithmType.Signature,
             identifier);
 
         Assert.Equal(algorithm, result);

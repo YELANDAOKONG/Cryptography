@@ -48,7 +48,7 @@ public sealed class SlhDsaTests
         Assert.Equal(identifier, instance.Identifier);
         Assert.Equal(
             algorithm,
-            AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(AlgorithmType.Signature, identifier));
+            AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(identifier));
     }
 
     [Theory]

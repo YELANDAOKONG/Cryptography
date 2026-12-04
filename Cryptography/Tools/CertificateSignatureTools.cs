@@ -66,7 +66,6 @@ public static class CertificateSignatureTools
             IssuerKeyId = issuerKey.KeyId,
             IssuerFingerprint = issuerCertificate.Fingerprint.ToArray(),
             Algorithm = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
-                AlgorithmType.Signature,
                 issuerKey.AlgorithmIdentifier),
             CreationTime = effectiveCreationTime,
             ExpirationTime = expirationTime
@@ -148,7 +147,6 @@ public static class CertificateSignatureTools
         }
 
         var expectedAlgorithm = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
-            AlgorithmType.Signature,
             issuerKey.AlgorithmIdentifier);
         if (signature.Algorithm != expectedAlgorithm)
         {

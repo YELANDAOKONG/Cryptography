@@ -87,7 +87,7 @@ public class KmacTests
         using var stream = new MemoryStream(data);
 
         Assert.Equal(algorithm, AlgorithmFactory.GetAlgorithmEnum<AuthenticationAlgorithms>(
-            AlgorithmType.Authentication, identifier));
+            identifier));
         Assert.Equal(expected, instance.Compute(key, data));
         Assert.Equal(expected, instance.Compute(key, stream, expected.Length));
     }

@@ -1,15 +1,16 @@
 namespace Cryptography.Enums;
 
+// These values are stored in the binary format.
 public enum DigestAlgorithms
 {
-    Sha256,
-    Sha384,
-    Sha512,
-    Sha3256,
-    Sha3384,
-    Sha3512,
-    Shake128,
-    Shake256,
-    CShake128,
-    CShake256,
+    Sha256 = 0,
+    Sha384 = 1,
+    Sha512 = 2,
+    Sha3256 = 3,
+    Sha3384 = 4,
+    Sha3512 = 5,
+    Shake128 = 6,
+    Shake256 = 7,
+    CShake128 = 8,
+    CShake256 = 9,
 }

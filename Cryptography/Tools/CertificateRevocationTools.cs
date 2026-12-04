@@ -62,7 +62,6 @@ public static class CertificateRevocationTools
             IssuerKeyId = revokerKey.KeyId,
             IssuerFingerprint = revokerCertificate.Fingerprint.ToArray(),
             Algorithm = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
-                AlgorithmType.Signature,
                 revokerKey.AlgorithmIdentifier),
             CreationTime = creationTime ?? DateTimeOffset.UtcNow
         };
@@ -147,7 +146,6 @@ public static class CertificateRevocationTools
         }
 
         var expectedAlgorithm = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
-            AlgorithmType.Signature,
             revokerKey.AlgorithmIdentifier);
         if (signature.Algorithm != expectedAlgorithm)
         {
