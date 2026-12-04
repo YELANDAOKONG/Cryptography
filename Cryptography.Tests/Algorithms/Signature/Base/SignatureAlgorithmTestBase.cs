@@ -16,7 +16,7 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
         Assert.Equal(ExpectedIdentifier, Algorithm.Identifier);
     }
 
-    [Fact]
+    [SignatureFact]
     public virtual void GenerateKeyPair_ShouldReturnValidKeys()
     {
         var (publicKey, privateKey) = Algorithm.GenerateKeyPair();
@@ -27,7 +27,7 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
         Assert.NotEmpty(privateKey);
     }
 
-    [Fact]
+    [SignatureFact]
     public virtual void SignAndVerify_ShouldWorkWithRandomData()
     {
         var data = RandomNumberGenerator.GetBytes(128);
@@ -43,7 +43,7 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
         Assert.True(isValid, $"Signature verification failed for {ExpectedIdentifier}");
     }
 
-    [Fact]
+    [SignatureFact]
     public virtual void Verify_WithTamperedData_ShouldReturnFalse()
     {
         var data = RandomNumberGenerator.GetBytes(128);
@@ -60,7 +60,7 @@ public abstract class SignatureAlgorithmTestBase<T> where T : ISignatureAlgorith
         Assert.False(isValid, $"Verification succeeded with tampered data for {ExpectedIdentifier}");
     }
 
-    [Fact]
+    [SignatureFact]
     public virtual void Verify_WithTamperedSignature_ShouldReturnFalse()
     {
         var data = RandomNumberGenerator.GetBytes(128);
