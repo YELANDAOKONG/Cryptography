@@ -1,4 +1,5 @@
 using Cryptography.Interfaces;
+
 using Org.BouncyCastle.Crypto.Macs;
 using Org.BouncyCastle.Crypto.Parameters;
 
@@ -10,24 +11,12 @@ public abstract class KmacAlgorithmBase : IAuthenticationAlgorithm
     private readonly byte[]? _customizationString;
     private readonly string _identifier;
     private readonly int _defaultOutputLength;
-    private readonly bool _extendableOutput;
 
     protected KmacAlgorithmBase(int bitStrength, byte[]? customizationString, string identifier)
-        : this(bitStrength, customizationString, identifier, extendableOutput: true)
-    {
-        // Preserve the output of subclasses using the original constructor.
-    }
-
-    protected KmacAlgorithmBase(
-        int bitStrength,
-        byte[]? customizationString,
-        string identifier,
-        bool extendableOutput)
     {
         _bitStrength = bitStrength;
         _customizationString = customizationString;
         _identifier = identifier;
-        _extendableOutput = extendableOutput;
         // Default output length recommendation: 
         // KMAC128 -> 32 bytes (256 bits)
         // KMAC256 -> 64 bytes (512 bits)
@@ -83,17 +72,7 @@ public abstract class KmacAlgorithmBase : IAuthenticationAlgorithm
         }
 
         var output = new byte[length];
-        
-        if (_extendableOutput)
-        {
-            kmac.Output(output, 0, length);
-            kmac.Reset();
-        }
-        else
-        {
-            kmac.OutputFinal(output, 0, length);
-        }
-        
+        kmac.OutputFinal(output, 0, length);
         return output;
     }
 }

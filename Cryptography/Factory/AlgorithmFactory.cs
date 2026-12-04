@@ -178,8 +178,6 @@ public static class AlgorithmFactory
     {
         AuthenticationAlgorithms.Kmac128 => new Kmac128(),
         AuthenticationAlgorithms.Kmac256 => new Kmac256(),
-        AuthenticationAlgorithms.KmacXof128 => new KmacXof128(),
-        AuthenticationAlgorithms.KmacXof256 => new KmacXof256(),
         
         // HMAC SHA-2
         AuthenticationAlgorithms.HmacSha256 => new HmacSha256(),

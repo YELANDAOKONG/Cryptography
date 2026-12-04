@@ -14,7 +14,4 @@ public enum AuthenticationAlgorithms
     HmacSha3256,
     HmacSha3384,
     HmacSha3512,
-
-    KmacXof128,
-    KmacXof256,
 }
