@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 
+using Cryptography.Entities;
 using Cryptography.Enums;
 using Cryptography.Tests.Entities;
 using Cryptography.Tools;
@@ -8,6 +9,43 @@ namespace Cryptography.Tests.Tools;
 
 public sealed class CertificateSignatureToolsTests
 {
+    [Fact]
+    public void CreateSubkeyBinding_OnlyAuthorizesTheSpecifiedSubkey()
+    {
+        var (certificate, masterPrivateKey) = CertificateTestData.CreateCertificate("owner");
+        var (first, firstPrivateKey) = CertificateTestData.CreateCertificate("first");
+        var (second, secondPrivateKey) = CertificateTestData.CreateCertificate("second");
+        certificate.SubKeys = [first.MasterKey, second.MasterKey];
+
+        try
+        {
+            var signature = CertificateSignatureTools.CreateSubkeyBinding(
+                certificate, first.MasterKey.KeyId, masterPrivateKey);
+            certificate.Signatures.Add(signature);
+            var decoded = CertificateSerializer.Deserialize(CertificateSerializer.Serialize(certificate));
+            var binding = Assert.Single(decoded.Signatures);
+
+            Assert.Equal(first.MasterKey.KeyId, binding.TargetKeyId);
+            Assert.True(CertificateValidator.Validate(decoded).IsValid);
+            Assert.True(CertificateSignatureTools.VerifySubkeyBinding(decoded, binding));
+            Assert.False(CertificateSignatureTools.Verify(decoded, binding, decoded));
+            Assert.Throws<CryptographicException>(() => CertificateSignatureTools.CreateSubkeyBinding(
+                decoded, second.MasterKey.KeyId, firstPrivateKey));
+
+            binding.TargetKeyId = second.MasterKey.KeyId;
+            Assert.False(CertificateSignatureTools.VerifySubkeyBinding(decoded, binding));
+            binding.TargetKeyId = first.MasterKey.KeyId;
+            decoded.SubKeys[0].Usage = KeyUsage.Signature;
+            Assert.False(CertificateSignatureTools.VerifySubkeyBinding(decoded, binding));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(masterPrivateKey);
+            CryptographicOperations.ZeroMemory(firstPrivateKey);
+            CryptographicOperations.ZeroMemory(secondPrivateKey);
+        }
+    }
+
     [Fact]
     public void CreateAndVerify_ShouldRoundTrip()
     {

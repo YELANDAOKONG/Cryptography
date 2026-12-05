@@ -15,9 +15,32 @@ public static class CertificateSignatureTools
         Certificate issuerCertificate,
         Guid issuerKeyId,
         byte[] issuerPrivateKey,
-        SignatureType type = SignatureType.Certification,
+        DateTimeOffset? creationTime = null,
+        DateTimeOffset? expirationTime = null) =>
+        CreateCore(certificate, issuerCertificate, issuerKeyId, issuerPrivateKey, null, creationTime, expirationTime);
+
+    public static CertificateSignature CreateSubkeyBinding(
+        Certificate certificate,
+        Guid targetKeyId,
+        byte[] masterPrivateKey,
         DateTimeOffset? creationTime = null,
         DateTimeOffset? expirationTime = null)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        ArgumentNullException.ThrowIfNull(certificate.MasterKey);
+        return CreateCore(
+            certificate, certificate, certificate.MasterKey.KeyId, masterPrivateKey,
+            targetKeyId, creationTime, expirationTime);
+    }
+
+    private static CertificateSignature CreateCore(
+        Certificate certificate,
+        Certificate issuerCertificate,
+        Guid issuerKeyId,
+        byte[] issuerPrivateKey,
+        Guid? targetKeyId,
+        DateTimeOffset? creationTime,
+        DateTimeOffset? expirationTime)
     {
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(issuerCertificate);
@@ -33,12 +56,9 @@ public static class CertificateSignatureTools
             throw new ArgumentException("The issuer certificate has incomplete key collections.", nameof(issuerCertificate));
         }
 
-        if (type is not (SignatureType.Certification or SignatureType.SubkeyBinding))
+        if (targetKeyId.HasValue && certificate.FindUniqueSubkey(targetKeyId) is null)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(type),
-                type,
-                "Certificate signatures must be certification or subkey-binding signatures.");
+            throw new ArgumentException("The binding must identify one subkey.", nameof(targetKeyId));
         }
 
         var issuerKey = GetIssuerKey(issuerCertificate, issuerKeyId, KeyUsage.Certification);
@@ -48,7 +68,10 @@ public static class CertificateSignatureTools
         }
 
         CertificateFingerprint.Update(certificate);
-        CertificateFingerprint.Update(issuerCertificate);
+        if (!targetKeyId.HasValue && !ReferenceEquals(certificate, issuerCertificate))
+        {
+            CertificateFingerprint.Update(issuerCertificate);
+        }
 
         var effectiveCreationTime = creationTime ?? DateTimeOffset.UtcNow;
         if (expirationTime < effectiveCreationTime)
@@ -61,10 +84,11 @@ public static class CertificateSignatureTools
         var algorithm = GetSignatureAlgorithm(issuerKey);
         var signature = new CertificateSignature
         {
-            Type = type,
+            Type = targetKeyId.HasValue ? SignatureType.SubkeyBinding : SignatureType.Certification,
+            TargetKeyId = targetKeyId,
             IssuerCertificateId = issuerCertificate.Serial,
             IssuerKeyId = issuerKey.KeyId,
-            IssuerFingerprint = issuerCertificate.Fingerprint.ToArray(),
+            IssuerFingerprint = targetKeyId.HasValue ? null : issuerCertificate.Fingerprint.ToArray(),
             Algorithm = AlgorithmFactory.GetAlgorithmEnum<SignatureAlgorithms>(
                 issuerKey.AlgorithmIdentifier),
             CreationTime = effectiveCreationTime,
@@ -80,7 +104,21 @@ public static class CertificateSignatureTools
         Certificate certificate,
         CertificateSignature signature,
         Certificate issuerCertificate,
-        DateTimeOffset? validationTime = null)
+        DateTimeOffset? validationTime = null) =>
+        VerifySignature(certificate, signature, issuerCertificate, SignatureType.Certification, validationTime);
+
+    public static bool VerifySubkeyBinding(
+        Certificate certificate,
+        CertificateSignature signature,
+        DateTimeOffset? validationTime = null) =>
+        VerifySignature(certificate, signature, certificate, SignatureType.SubkeyBinding, validationTime);
+
+    private static bool VerifySignature(
+        Certificate certificate,
+        CertificateSignature signature,
+        Certificate issuerCertificate,
+        SignatureType expectedType,
+        DateTimeOffset? validationTime)
     {
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(signature);
@@ -88,7 +126,7 @@ public static class CertificateSignatureTools
 
         try
         {
-            return VerifyCore(certificate, signature, issuerCertificate, validationTime);
+            return signature.Type == expectedType && VerifyCore(certificate, signature, issuerCertificate, validationTime);
         }
         catch (Exception exception) when (exception is ArgumentException
                                           or CryptographicException
@@ -121,24 +159,38 @@ public static class CertificateSignatureTools
         }
 
         var effectiveTime = validationTime ?? DateTimeOffset.UtcNow;
-        if (signature.Type is not (SignatureType.Certification or SignatureType.SubkeyBinding)
-            || signature.CreationTime > effectiveTime
+        if (signature.CreationTime > effectiveTime
             || signature.ExpirationTime < effectiveTime
-            || signature.IssuerCertificateId != issuerCertificate.Serial
-            || signature.IssuerFingerprint is not { Length: > 0 })
+            || signature.IssuerCertificateId != issuerCertificate.Serial)
         {
             return false;
         }
 
-        var issuerFingerprint = CertificateFingerprint.Compute(issuerCertificate);
-        if (!CryptographicOperations.FixedTimeEquals(
-                issuerFingerprint,
-                signature.IssuerFingerprint))
+        KeyMaterial? issuerKey;
+        if (signature.Type == SignatureType.SubkeyBinding)
         {
-            return false;
+            if (signature.IssuerKeyId != certificate.MasterKey.KeyId
+                || signature.IssuerFingerprint is not null
+                || certificate.FindUniqueSubkey(signature.TargetKeyId) is null)
+            {
+                return false;
+            }
+
+            issuerKey = certificate.MasterKey;
+        }
+        else
+        {
+            if (signature.TargetKeyId is not null
+                || signature.IssuerFingerprint is not { Length: > 0 }
+                || !CryptographicOperations.FixedTimeEquals(
+                    CertificateFingerprint.Compute(issuerCertificate), signature.IssuerFingerprint))
+            {
+                return false;
+            }
+
+            issuerKey = issuerCertificate.FindKey(signature.IssuerKeyId);
         }
 
-        var issuerKey = issuerCertificate.FindKey(signature.IssuerKeyId);
         if (issuerKey is null
             || issuerKey.Type != AlgorithmType.Signature
             || !issuerKey.Usage.HasFlag(KeyUsage.Certification))

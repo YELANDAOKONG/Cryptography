@@ -25,7 +25,13 @@ public class CertificateSignature
     public Guid IssuerKeyId { get; set; }
 
     /// <summary>
-    /// The fingerprint/identifier of the issuer certificate (optional).
+    /// Identifies the subkey authorized by a subkey-binding signature.
+    /// </summary>
+    public Guid? TargetKeyId { get; set; }
+
+    /// <summary>
+    /// The issuer certificate fingerprint for certification and revocation.
+    /// A subkey binding identifies its issuer through the signed master-key record.
     /// </summary>
     public byte[]? IssuerFingerprint { get; set; }
 

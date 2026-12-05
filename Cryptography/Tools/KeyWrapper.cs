@@ -16,8 +16,7 @@ namespace Cryptography.Tools;
 /// </summary>
 public static class KeyWrapper
 {
-    private const int CurrentFormatVersion = 1;
-    private const string AssociatedDataDomain = "CRYPTOGRAPHY-PRIVATE-KEY";
+    private const string AssociatedDataDomain = "CRYPTOGRAPHY-PRIVATE-KEY-AEAD";
     private const int MaximumIterations = 10_000_000;
     private const int MaximumArgon2MemorySizeKiB = 262_144;
     private const int MaximumParallelism = 64;
@@ -43,9 +42,9 @@ public static class KeyWrapper
             throw new ArgumentException("The private-key storage must have a key identifier.", nameof(storage));
         }
 
-        if (plaintextKey.Length == 0)
+        if (plaintextKey.Length is 0 or > CanonicalWriter.MaximumByteArrayLength)
         {
-            throw new ArgumentException("Private key data cannot be empty.", nameof(plaintextKey));
+            throw new ArgumentException("Private key data must contain between 1 byte and 16 MiB.", nameof(plaintextKey));
         }
 
         var derivation = GetPasswordDerivationAlgorithm(derivationAlgorithm);
@@ -53,30 +52,26 @@ public static class KeyWrapper
         var kdfParameters = GetKdfParameters(derivation);
         var salt = derivation.GenerateSalt();
         var nonce = encryption.GenerateNonce();
-        var wrappingKey = derivation.DeriveKey(password, salt, encryption.KeySizeBytes);
         var associatedData = CreateAssociatedData(
-            storage.KeyId,
-            CurrentFormatVersion,
-            encryptionAlgorithm,
-            derivationAlgorithm,
-            kdfParameters,
-            salt,
-            nonce);
+            storage.KeyId, encryptionAlgorithm, derivationAlgorithm, kdfParameters, salt, nonce);
+        var wrappingKey = derivation.DeriveKey(password, salt, encryption.KeySizeBytes);
 
         try
         {
             var result = encryption.Encrypt(plaintextKey, wrappingKey, nonce, associatedData);
             var previousPlaintext = storage.IsEncrypted ? null : storage.KeyData;
 
-            storage.FormatVersion = CurrentFormatVersion;
-            storage.EncryptionAlgorithm = encryptionAlgorithm;
-            storage.KdfAlgorithm = derivationAlgorithm;
-            storage.KdfParameters = kdfParameters;
-            storage.Salt = salt;
-            storage.Iv = result.Nonce;
-            storage.Tag = result.Tag;
+            var metadata = new PrivateKeyEncryption
+            {
+                Algorithm = encryptionAlgorithm,
+                KdfAlgorithm = derivationAlgorithm,
+                KdfParameters = kdfParameters,
+                Salt = salt,
+                Nonce = result.Nonce,
+                Tag = result.Tag
+            };
             storage.KeyData = result.CipherText;
-            storage.IsEncrypted = true;
+            storage.Encryption = metadata;
             storage.LastAccessed = DateTimeOffset.UtcNow;
 
             if (previousPlaintext is not null
@@ -92,17 +87,16 @@ public static class KeyWrapper
     }
 
     /// <summary>
-    /// Decrypts one private key using the metadata stored with it.
+    /// Authenticates and decrypts an encrypted private-key record.
     /// </summary>
     public static byte[] Decrypt(
         PrivateKeyStorage storage,
-        byte[] password,
-        bool allowLegacyFormat = false)
+        byte[] password)
     {
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(password);
 
-        var plaintext = DecryptCore(storage, password, allowLegacyFormat);
+        var plaintext = DecryptCore(storage, password);
         storage.LastAccessed = DateTimeOffset.UtcNow;
         return plaintext;
     }
@@ -113,8 +107,7 @@ public static class KeyWrapper
     /// </summary>
     public static void DecryptAll(
         PrivateCertificate privateCertificate,
-        byte[] password,
-        bool allowLegacyFormat = false)
+        byte[] password)
     {
         ArgumentNullException.ThrowIfNull(privateCertificate);
         ArgumentNullException.ThrowIfNull(password);
@@ -128,8 +121,7 @@ public static class KeyWrapper
             {
                 masterKey = DecryptCore(
                     privateCertificate.MasterKey,
-                    password,
-                    allowLegacyFormat);
+                    password);
             }
 
             for (var index = 0; index < privateCertificate.SubKeys.Count; index++)
@@ -138,8 +130,7 @@ public static class KeyWrapper
                 {
                     subKeys[index] = DecryptCore(
                         privateCertificate.SubKeys[index],
-                        password,
-                        allowLegacyFormat);
+                        password);
                 }
             }
         }
@@ -173,80 +164,23 @@ public static class KeyWrapper
         }
     }
 
-    private static byte[] DecryptCore(
-        PrivateKeyStorage storage,
-        byte[] password,
-        bool allowLegacyFormat)
+    internal static byte[] DecryptCore(PrivateKeyStorage storage, byte[] password)
     {
-        if (storage.KeyData is null)
+        if (storage.KeyData is not { Length: > 0 } || storage.Encryption is not { IsComplete: true } metadata)
         {
-            throw new CryptographicException("The private-key data is missing.");
+            throw new CryptographicException("Expected an encrypted private key with complete metadata.");
         }
 
-        if (!storage.IsEncrypted)
-        {
-            return storage.KeyData.ToArray();
-        }
-
-        if (storage.FormatVersion is < 0 or > CurrentFormatVersion)
-        {
-            throw new CryptographicException("The private-key envelope version is not supported.");
-        }
-
-        if (storage.FormatVersion == 0 && !allowLegacyFormat)
-        {
-            throw new CryptographicException(
-                "Legacy private-key envelopes require explicit opt-in because their metadata is not authenticated.");
-        }
-
-        if (storage.Salt is not { Length: > 0 }
-            || storage.Iv is not { Length: > 0 }
-            || (storage.FormatVersion > 0 && storage.KdfParameters is not { Count: > 0 }))
-        {
-            throw new CryptographicException("The private-key encryption metadata is incomplete.");
-        }
-
-        var derivation = GetPasswordDerivationAlgorithm(
-            storage.KdfAlgorithm,
-            storage.FormatVersion == 0 ? null : storage.KdfParameters);
-        var encryption = GetEncryptionAlgorithm(storage.EncryptionAlgorithm);
-        if (storage.FormatVersion > 0
-            && encryption is not IAuthenticatedEncryptionAlgorithm)
-        {
-            throw new CryptographicException(
-                "Authenticated private-key envelopes cannot use unauthenticated encryption.");
-        }
-
-        var wrappingKey = derivation.DeriveKey(password, storage.Salt, encryption.KeySizeBytes);
-        var associatedData = storage.FormatVersion == 0
-            ? null
-            : CreateAssociatedData(
-                storage.KeyId,
-                storage.FormatVersion,
-                storage.EncryptionAlgorithm,
-                storage.KdfAlgorithm,
-                storage.KdfParameters,
-                storage.Salt,
-                storage.Iv);
-
+        var encryption = GetAuthenticatedEncryptionAlgorithm(metadata.Algorithm);
+        var derivation = GetPasswordDerivationAlgorithm(metadata.KdfAlgorithm, metadata.KdfParameters);
+        var associatedData = CreateAssociatedData(
+            storage.KeyId, metadata.Algorithm, metadata.KdfAlgorithm,
+            metadata.KdfParameters, metadata.Salt, metadata.Nonce);
+        var wrappingKey = derivation.DeriveKey(password, metadata.Salt, encryption.KeySizeBytes);
         try
         {
-            return encryption switch
-            {
-                IAuthenticatedEncryptionAlgorithm authenticated => authenticated.Decrypt(
-                    storage.KeyData,
-                    wrappingKey,
-                    storage.Iv,
-                    storage.Tag ?? throw new CryptographicException(
-                        "The authentication tag is missing."),
-                    associatedData),
-                ICbcEncryptionAlgorithm cbc => cbc.Decrypt(
-                    storage.KeyData,
-                    wrappingKey,
-                    storage.Iv),
-                _ => throw new NotSupportedException(
-                    $"Algorithm '{storage.EncryptionAlgorithm}' cannot decrypt stored symmetric keys.")
-            };
+            return encryption.Decrypt(
+                storage.KeyData, wrappingKey, metadata.Nonce, metadata.Tag, associatedData);
         }
         finally
         {
@@ -266,13 +200,8 @@ public static class KeyWrapper
 
     private static IPasswordDerivationAlgorithm GetPasswordDerivationAlgorithm(
         DerivationAlgorithms algorithm,
-        IReadOnlyDictionary<string, long>? parameters)
+        IReadOnlyDictionary<string, long> parameters)
     {
-        if (parameters is null || parameters.Count == 0)
-        {
-            return GetPasswordDerivationAlgorithm(algorithm);
-        }
-
         return algorithm switch
         {
             DerivationAlgorithms.Argon2Id => new Argon2Id(
@@ -327,21 +256,11 @@ public static class KeyWrapper
     private static IAuthenticatedEncryptionAlgorithm GetAuthenticatedEncryptionAlgorithm(
         EncryptionAlgorithms algorithm)
     {
-        var instance = GetEncryptionAlgorithm(algorithm);
+        var instance = AlgorithmFactory.GetAlgorithm(AlgorithmType.Encryption, algorithm);
 
         return instance as IAuthenticatedEncryptionAlgorithm
             ?? throw new NotSupportedException(
                 $"Algorithm '{algorithm}' is not authenticated encryption and cannot wrap private keys.");
-    }
-
-    private static ISymmetricEncryptionAlgorithm GetEncryptionAlgorithm(
-        EncryptionAlgorithms algorithm)
-    {
-        var instance = AlgorithmFactory.GetAlgorithm(AlgorithmType.Encryption, algorithm);
-
-        return instance as ISymmetricEncryptionAlgorithm
-            ?? throw new NotSupportedException(
-                $"Algorithm '{algorithm}' is not a symmetric encryption algorithm.");
     }
 
     private static PrivateKeyStorage CreateUnencryptedStorage(Guid keyId, byte[] keyData)
@@ -350,7 +269,6 @@ public static class KeyWrapper
         {
             KeyId = keyId,
             KeyData = keyData,
-            IsEncrypted = false,
             LastAccessed = DateTimeOffset.UtcNow
         };
     }
@@ -406,7 +324,6 @@ public static class KeyWrapper
 
     private static byte[] CreateAssociatedData(
         Guid keyId,
-        int formatVersion,
         EncryptionAlgorithms encryptionAlgorithm,
         DerivationAlgorithms derivationAlgorithm,
         IReadOnlyDictionary<string, long> kdfParameters,
@@ -415,20 +332,12 @@ public static class KeyWrapper
     {
         var writer = new CanonicalWriter();
         writer.WriteString(AssociatedDataDomain);
-        writer.WriteInt32(formatVersion);
         writer.WriteGuid(keyId);
         writer.WriteInt32((int)encryptionAlgorithm);
         writer.WriteInt32((int)derivationAlgorithm);
         writer.WriteBytes(salt);
         writer.WriteBytes(nonce);
-        writer.WriteInt32(kdfParameters.Count);
-        foreach (var (name, value) in kdfParameters.OrderBy(
-                     parameter => parameter.Key,
-                     StringComparer.Ordinal))
-        {
-            writer.WriteString(name);
-            writer.WriteInt64(value);
-        }
+        writer.WriteDictionary(kdfParameters, PrivateKeyEncryption.MaximumParameterCount, writer.WriteInt64);
 
         return writer.ToArray();
     }

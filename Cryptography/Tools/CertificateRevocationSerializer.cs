@@ -103,6 +103,11 @@ public static class CertificateRevocationSerializer
         CanonicalWriter writer,
         CertificateSignature signature)
     {
+        if (signature.TargetKeyId is not null)
+        {
+            throw new ArgumentException("A revocation target belongs to the revocation record.", nameof(signature));
+        }
+
         writer.WriteGuid(signature.Id);
         writer.WriteInt32((int)signature.Type);
         writer.WriteGuid(signature.IssuerCertificateId);

@@ -1,4 +1,5 @@
 using Cryptography.Entities;
+using Cryptography.Enums;
 using Cryptography.Factory;
 using Cryptography.Models;
 
@@ -201,10 +202,26 @@ public static class CertificateValidator
 
             if (signature.IssuerCertificateId == Guid.Empty
                 || signature.IssuerKeyId == Guid.Empty
-                || signature.IssuerFingerprint is not { Length: > 0 }
                 || signature.SignatureData is not { Length: > 0 })
             {
                 AddError(errors, "signature.metadata", "A certificate signature is incomplete.");
+            }
+
+            if (signature.Type == SignatureType.SubkeyBinding)
+            {
+                if (certificate.MasterKey is null
+                    || certificate.SubKeys is null
+                    || signature.IssuerCertificateId != certificate.Serial
+                    || signature.IssuerKeyId != certificate.MasterKey.KeyId
+                    || signature.IssuerFingerprint is not null
+                    || certificate.FindUniqueSubkey(signature.TargetKeyId) is null)
+                {
+                    AddError(errors, "signature.binding", "A subkey binding must link the master key to one subkey.");
+                }
+            }
+            else if (signature.TargetKeyId is not null || signature.IssuerFingerprint is not { Length: > 0 })
+            {
+                AddError(errors, "signature.metadata", "A certificate signature has invalid issuer or target metadata.");
             }
 
             if (!Enum.IsDefined(signature.Type) || !Enum.IsDefined(signature.Algorithm))

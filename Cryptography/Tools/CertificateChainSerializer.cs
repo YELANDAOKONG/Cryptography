@@ -6,8 +6,9 @@ namespace Cryptography.Tools;
 public static class CertificateChainSerializer
 {
     private const string CertificateChainMagic = "CRYPTOGRAPHY-CERTIFICATE-CHAIN";
-    private const int FormatVersion = 1;
+    private const int FormatVersion = 2;
     private const int MaximumCertificateCount = 4096;
+    private const int MaximumChainLength = 64 * 1024 * 1024;
 
     public static byte[] Serialize(CertificateChain chain)
     {
@@ -18,7 +19,7 @@ public static class CertificateChainSerializer
             throw new ArgumentException("Certificate-chain length exceeds the supported maximum.", nameof(chain));
         }
 
-        var writer = new CanonicalWriter();
+        var writer = new CanonicalWriter(MaximumChainLength);
         writer.WriteString(CertificateChainMagic);
         writer.WriteInt32(FormatVersion);
         writer.WriteInt32(chain.Certificates.Count);
@@ -33,6 +34,10 @@ public static class CertificateChainSerializer
     public static CertificateChain Deserialize(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
+        if (data.Length > MaximumChainLength)
+        {
+            throw new FormatException("Certificate-chain encoding exceeds the supported size.");
+        }
 
         var reader = new CanonicalReader(data);
         if (reader.ReadString() != CertificateChainMagic)

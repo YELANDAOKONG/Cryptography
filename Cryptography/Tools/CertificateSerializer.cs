@@ -10,14 +10,16 @@ public static class CertificateSerializer
     private const string CertificateMagic = "CRYPTOGRAPHY-CERTIFICATE";
     private const string CertificatePayloadDomain = "CRYPTOGRAPHY-CERTIFICATE-PAYLOAD";
     private const string CertificateSignatureDomain = "CRYPTOGRAPHY-CERTIFICATE-SIGNATURE";
-    private const int FormatVersion = 1;
+    private const string SubkeyBindingDomain = "CRYPTOGRAPHY-SUBKEY-BINDING";
+    private const int FormatVersion = 2;
+    private const int MaximumEncodedLength = CanonicalWriter.MaximumByteArrayLength;
     private const int MaximumCollectionCount = 4096;
 
     public static byte[] Serialize(Certificate certificate)
     {
         ArgumentNullException.ThrowIfNull(certificate);
 
-        var writer = new CanonicalWriter();
+        var writer = new CanonicalWriter(MaximumEncodedLength);
         writer.WriteString(CertificateMagic);
         writer.WriteInt32(FormatVersion);
         WriteCertificateCore(writer, certificate);
@@ -29,6 +31,10 @@ public static class CertificateSerializer
     public static Certificate Deserialize(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
+        if (data.Length > MaximumEncodedLength)
+        {
+            throw new FormatException("Certificate encoding exceeds the supported size.");
+        }
 
         var reader = new CanonicalReader(data);
         if (reader.ReadString() != CertificateMagic)
@@ -52,7 +58,8 @@ public static class CertificateSerializer
     {
         ArgumentNullException.ThrowIfNull(certificate);
 
-        var writer = new CanonicalWriter();
+        // The longer payload domain accounts for the two length fields omitted here.
+        var writer = new CanonicalWriter(MaximumEncodedLength);
         writer.WriteString(CertificatePayloadDomain);
         writer.WriteInt32(FormatVersion);
         WriteCertificateCore(writer, certificate);
@@ -67,6 +74,19 @@ public static class CertificateSerializer
         ArgumentNullException.ThrowIfNull(signature);
 
         var writer = new CanonicalWriter();
+        if (signature.Type == SignatureType.SubkeyBinding)
+        {
+            var subkey = certificate.FindUniqueSubkey(signature.TargetKeyId)
+                ?? throw new ArgumentException("The binding must identify one subkey.", nameof(signature));
+            writer.WriteString(SubkeyBindingDomain);
+            writer.WriteInt32(FormatVersion);
+            writer.WriteGuid(certificate.Serial);
+            WriteKeyMaterial(writer, certificate.MasterKey);
+            WriteKeyMaterial(writer, subkey);
+            WriteSignatureMetadata(writer, signature);
+            return writer.ToArray();
+        }
+
         writer.WriteString(CertificateSignatureDomain);
         writer.WriteInt32(FormatVersion);
         writer.WriteBytes(GetUnsignedPayload(certificate));
@@ -94,8 +114,8 @@ public static class CertificateSerializer
         writer.WriteInt32((int)certificate.FingerprintAlgorithm);
         WriteKeyMaterial(writer, certificate.MasterKey);
         WriteKeys(writer, certificate.SubKeys);
-        WriteDictionary(writer, certificate.Extensions);
-        WriteDictionary(writer, certificate.Data);
+        writer.WriteDictionary(certificate.Extensions, MaximumCollectionCount, writer.WriteString);
+        writer.WriteDictionary(certificate.Data, MaximumCollectionCount, writer.WriteString);
     }
 
     private static Certificate ReadCertificateCore(CanonicalReader reader)
@@ -115,8 +135,8 @@ public static class CertificateSerializer
             FingerprintAlgorithm = (DigestAlgorithms)reader.ReadInt32(),
             MasterKey = ReadKeyMaterial(reader),
             SubKeys = ReadKeys(reader),
-            Extensions = ReadDictionary(reader),
-            Data = ReadDictionary(reader)
+            Extensions = reader.ReadDictionary(MaximumCollectionCount, reader.ReadString),
+            Data = reader.ReadDictionary(MaximumCollectionCount, reader.ReadString)
         };
     }
 
@@ -212,6 +232,21 @@ public static class CertificateSerializer
         writer.WriteInt32((int)signature.Type);
         writer.WriteGuid(signature.IssuerCertificateId);
         writer.WriteGuid(signature.IssuerKeyId);
+        if (signature.Type == SignatureType.SubkeyBinding)
+        {
+            if (signature.TargetKeyId is not Guid targetKeyId || targetKeyId == Guid.Empty
+                || signature.IssuerFingerprint is not null)
+            {
+                throw new ArgumentException("Invalid subkey-binding signature metadata.", nameof(signature));
+            }
+
+            writer.WriteGuid(targetKeyId);
+        }
+        else if (signature.TargetKeyId is not null)
+        {
+            throw new ArgumentException("Only subkey-binding signatures can identify a target key.", nameof(signature));
+        }
+
         writer.WriteNullableBytes(signature.IssuerFingerprint);
         writer.WriteInt32((int)signature.Algorithm);
         writer.WriteDateTimeOffset(signature.CreationTime);
@@ -220,49 +255,32 @@ public static class CertificateSerializer
 
     private static CertificateSignature ReadSignatureMetadata(CanonicalReader reader)
     {
-        return new CertificateSignature
+        var signature = new CertificateSignature
         {
             Id = reader.ReadGuid(),
             Type = (SignatureType)reader.ReadInt32(),
             IssuerCertificateId = reader.ReadGuid(),
-            IssuerKeyId = reader.ReadGuid(),
-            IssuerFingerprint = reader.ReadNullableBytes(),
-            Algorithm = (SignatureAlgorithms)reader.ReadInt32(),
-            CreationTime = reader.ReadDateTimeOffset(),
-            ExpirationTime = reader.ReadNullableDateTimeOffset()
+            IssuerKeyId = reader.ReadGuid()
         };
-    }
-
-    private static void WriteDictionary(
-        CanonicalWriter writer,
-        IReadOnlyDictionary<string, string> values)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-        EnsureCount(values.Count, "dictionary entry");
-
-        writer.WriteInt32(values.Count);
-        foreach (var (key, value) in values.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        if (signature.Type == SignatureType.SubkeyBinding)
         {
-            writer.WriteString(key);
-            writer.WriteString(value);
-        }
-    }
-
-    private static Dictionary<string, string> ReadDictionary(CanonicalReader reader)
-    {
-        var count = ReadCount(reader, "dictionary entry");
-        var values = new Dictionary<string, string>(count, StringComparer.Ordinal);
-        for (var index = 0; index < count; index++)
-        {
-            var key = reader.ReadString();
-            var value = reader.ReadString();
-            if (!values.TryAdd(key, value))
+            signature.TargetKeyId = reader.ReadGuid();
+            if (signature.TargetKeyId == Guid.Empty)
             {
-                throw new FormatException("Canonical dictionary contains a duplicate key.");
+                throw new FormatException("The subkey-binding target cannot be empty.");
             }
         }
 
-        return values;
+        signature.IssuerFingerprint = reader.ReadNullableBytes();
+        if (signature.Type == SignatureType.SubkeyBinding && signature.IssuerFingerprint is not null)
+        {
+            throw new FormatException("A subkey binding identifies its issuer by the signed master key.");
+        }
+
+        signature.Algorithm = (SignatureAlgorithms)reader.ReadInt32();
+        signature.CreationTime = reader.ReadDateTimeOffset();
+        signature.ExpirationTime = reader.ReadNullableDateTimeOffset();
+        return signature;
     }
 
     private static int ReadCount(CanonicalReader reader, string valueName)

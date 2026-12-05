@@ -206,7 +206,7 @@ public static class CatalogExample
 
 ## Private key wrapping
 
-`KeyWrapper` uses a password-based KDF and AEAD to protect private keys in `PrivateKeyStorage`. New envelopes use version 1 and authenticate the `KeyId`, algorithm identifiers, KDF parameters, salt, and nonce. The envelope stores the KDF parameters so future versions can decrypt it using the original settings.
+`KeyWrapper` uses a password-based KDF and AEAD to protect private keys in `PrivateKeyStorage`. An encrypted record carries its algorithm identifiers, KDF parameters, salt, nonce, and authentication tag in `PrivateKeyEncryption`. AEAD authenticates the key ID, algorithm identifiers, KDF parameters, salt, and nonce alongside the ciphertext.
 
 ```csharp
 using Cryptography.Entities;
@@ -235,14 +235,16 @@ public static class KeyWrapperExample
         var storage = privateCertificate.FindKey(keyId)
             ?? throw new KeyNotFoundException("Private key was not found.");
 
-        return KeyWrapper.Decrypt(storage, password);
+        return storage.IsEncrypted
+            ? KeyWrapper.Decrypt(storage, password)
+            : storage.KeyData.ToArray();
     }
 }
 ```
 
 Use `PrivateCertificate.FindKey` to retrieve a single key by ID. `KeyWrapper.DecryptAll` decrypts every encrypted key before updating the certificate. If any decryption fails, the stored keys remain in their original state.
 
-Version 0 envelopes have unauthenticated metadata and may use CBC. `Decrypt` and `DecryptAll` accept version 0 only when you pass `allowLegacyFormat: true`. Use that option to migrate trusted legacy data and rewrap the recovered keys in version 1. The decryptor bounds KDF cost parameters in external envelopes.
+`KeyWrapper.Decrypt` requires an encrypted record and verifies its authentication tag. Plaintext records carry their private key in `KeyData` and have no `Encryption` metadata. The decryptor bounds KDF cost parameters in imported records.
 
 `KeyWrapper` accepts password KDFs that implement `IPasswordDerivationAlgorithm`, including Argon2id, scrypt, and PBKDF2 with SHA-2 or SHA-3. HKDF and KMAC-KDF derive keys from input key material and are outside the password-wrapping API.
 
@@ -318,7 +320,11 @@ if (!result.IsValid)
 | `CertificateValidator`, `PrivateCertificateValidator`, `CertificateChainValidator` | Return a `ValidationResult` with stable error codes. |
 | `KeyPairValidator` | Check that public and private keys match through signing, key exchange, key encapsulation, or asymmetric encryption. |
 
-A certificate fingerprint covers the canonical certificate payload, excluding the signature collection. Certificate signatures cover the same payload plus signature metadata. Changing the subject, validity period, `Level`, public keys, key usage, or extensions invalidates the original fingerprint and signatures.
+A certificate fingerprint covers the canonical certificate payload, excluding the signature collection. Certification signatures cover the same payload plus signature metadata. Changing the subject, validity period, `Level`, public keys, key usage, or extensions invalidates the original fingerprint and certification signatures.
+
+`CertificateSignatureTools.CreateSubkeyBinding` creates a statement signed by the certificate's master key about one subkey. Its separate payload covers the certificate serial, the full master-key and target-subkey records, and the binding signature metadata. Use `VerifySubkeyBinding` to verify that statement and apply application policy before using the subkey.
+
+The certificate, certificate-chain, and private-certificate binary encodings use revision 2. A complete certificate may occupy up to 16 MiB, both on its own and as a chain entry. A complete chain may occupy up to 64 MiB. The same 16 MiB limit applies to an individual byte-string field, and UTF-8 strings may occupy up to 1 MiB each. Dictionary names are compared lexicographically by unsigned UTF-16 code units, including case, and encoded in strictly increasing order. Encoders and decoders reject duplicate names.
 
 The standard key wrappers generally use ASN.1 DER `SubjectPublicKeyInfo` for public keys and `PrivateKeyInfo` for private keys. X25519MLKEM768 uses the raw TLS client share and private-key format described above. `KeyId` links stored private keys to their public `KeyMaterial`. The experimental FN-DSA implementation uses raw Falcon public keys and a versioned, parameter-tagged private key format specific to this library. The FN-DSA encodings may change as the standard or underlying implementation evolves.
 

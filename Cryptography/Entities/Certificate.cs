@@ -106,6 +106,30 @@ public class Certificate
         return SubKeys.FirstOrDefault(key => key.KeyId == keyId);
     }
 
+    internal KeyMaterial? FindUniqueSubkey(Guid? keyId)
+    {
+        if (keyId is null || keyId == Guid.Empty || keyId == MasterKey.KeyId)
+        {
+            return null;
+        }
+
+        KeyMaterial? match = null;
+        foreach (var subkey in SubKeys)
+        {
+            if (subkey?.KeyId == keyId)
+            {
+                if (match is not null)
+                {
+                    return null;
+                }
+
+                match = subkey;
+            }
+        }
+
+        return match;
+    }
+
     /// <summary>
     /// Helper to find keys suitable for a specific usage.
     /// </summary>

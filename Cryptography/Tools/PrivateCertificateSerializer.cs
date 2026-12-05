@@ -7,9 +7,8 @@ namespace Cryptography.Tools;
 public static class PrivateCertificateSerializer
 {
     private const string PrivateCertificateMagic = "CRYPTOGRAPHY-PRIVATE-CERTIFICATE";
-    private const int FormatVersion = 1;
+    private const int FormatVersion = 2;
     private const int MaximumKeyCount = 4096;
-    private const int MaximumParameterCount = 64;
 
     public static byte[] Serialize(PrivateCertificate privateCertificate)
     {
@@ -78,72 +77,58 @@ public static class PrivateCertificateSerializer
     private static void WriteStorage(CanonicalWriter writer, PrivateKeyStorage storage)
     {
         ArgumentNullException.ThrowIfNull(storage);
-        ArgumentNullException.ThrowIfNull(storage.KdfParameters);
-        if (storage.KdfParameters.Count > MaximumParameterCount)
+        if (storage.KeyData is not { Length: > 0 } || storage.Encryption is { IsComplete: false })
         {
-            throw new ArgumentException(
-                "KDF parameter count exceeds the supported maximum.",
-                nameof(storage));
+            throw new ArgumentException("The private-key record is incomplete.", nameof(storage));
         }
 
         writer.WriteGuid(storage.KeyId);
         writer.WriteDateTimeOffset(storage.LastAccessed);
-        writer.WriteInt32(storage.FormatVersion);
         writer.WriteBoolean(storage.IsEncrypted);
         writer.WriteBytes(storage.KeyData);
-        writer.WriteInt32((int)storage.EncryptionAlgorithm);
-        writer.WriteInt32((int)storage.KdfAlgorithm);
-        writer.WriteInt32(storage.KdfParameters.Count);
-        foreach (var (name, value) in storage.KdfParameters.OrderBy(
-                     parameter => parameter.Key,
-                     StringComparer.Ordinal))
+        if (storage.Encryption is { } encryption)
         {
-            writer.WriteString(name);
-            writer.WriteInt64(value);
+            writer.WriteInt32((int)encryption.Algorithm);
+            writer.WriteInt32((int)encryption.KdfAlgorithm);
+            writer.WriteDictionary(
+                encryption.KdfParameters, PrivateKeyEncryption.MaximumParameterCount, writer.WriteInt64);
+            writer.WriteBytes(encryption.Salt);
+            writer.WriteBytes(encryption.Nonce);
+            writer.WriteBytes(encryption.Tag);
         }
-
-        writer.WriteBytes(storage.Iv);
-        writer.WriteBytes(storage.Salt);
-        writer.WriteNullableBytes(storage.Tag);
     }
 
     private static PrivateKeyStorage ReadStorage(CanonicalReader reader)
     {
-        var keyId = reader.ReadGuid();
-        var lastAccessed = reader.ReadDateTimeOffset();
-        var envelopeVersion = reader.ReadInt32();
-        var isEncrypted = reader.ReadBoolean();
-        var keyData = reader.ReadBytes();
-        var encryptionAlgorithm = (EncryptionAlgorithms)reader.ReadInt32();
-        var kdfAlgorithm = (DerivationAlgorithms)reader.ReadInt32();
-        var parameterCount = reader.ReadInt32();
-        if (parameterCount < 0 || parameterCount > MaximumParameterCount)
+        var storage = new PrivateKeyStorage
         {
-            throw new FormatException("Invalid KDF parameter count.");
+            KeyId = reader.ReadGuid(),
+            LastAccessed = reader.ReadDateTimeOffset()
+        };
+        var isEncrypted = reader.ReadBoolean();
+        storage.KeyData = reader.ReadBytes();
+        if (storage.KeyData.Length == 0)
+        {
+            throw new FormatException("The private-key record has no key data.");
         }
 
-        var parameters = new Dictionary<string, long>(parameterCount, StringComparer.Ordinal);
-        for (var index = 0; index < parameterCount; index++)
+        if (isEncrypted)
         {
-            if (!parameters.TryAdd(reader.ReadString(), reader.ReadInt64()))
+            storage.Encryption = new PrivateKeyEncryption
             {
-                throw new FormatException("KDF parameters contain a duplicate name.");
+                Algorithm = (EncryptionAlgorithms)reader.ReadInt32(),
+                KdfAlgorithm = (DerivationAlgorithms)reader.ReadInt32(),
+                KdfParameters = reader.ReadDictionary(PrivateKeyEncryption.MaximumParameterCount, reader.ReadInt64),
+                Salt = reader.ReadBytes(),
+                Nonce = reader.ReadBytes(),
+                Tag = reader.ReadBytes()
+            };
+            if (!storage.Encryption.IsComplete)
+            {
+                throw new FormatException("The encrypted private-key record has incomplete metadata.");
             }
         }
 
-        return new PrivateKeyStorage
-        {
-            KeyId = keyId,
-            LastAccessed = lastAccessed,
-            FormatVersion = envelopeVersion,
-            IsEncrypted = isEncrypted,
-            KeyData = keyData,
-            EncryptionAlgorithm = encryptionAlgorithm,
-            KdfAlgorithm = kdfAlgorithm,
-            KdfParameters = parameters,
-            Iv = reader.ReadBytes(),
-            Salt = reader.ReadBytes(),
-            Tag = reader.ReadNullableBytes()
-        };
+        return storage;
     }
 }

@@ -7,13 +7,10 @@ namespace Cryptography.Tools;
 
 public static class PrivateCertificateValidator
 {
-    private const int CurrentEnvelopeVersion = 1;
-
     public static ValidationResult Validate(
         PrivateCertificate privateCertificate,
         Certificate publicCertificate,
-        byte[]? password = null,
-        bool allowLegacyFormat = false)
+        byte[]? password = null)
     {
         ArgumentNullException.ThrowIfNull(privateCertificate);
         ArgumentNullException.ThrowIfNull(publicCertificate);
@@ -42,7 +39,6 @@ public static class PrivateCertificateValidator
             privateCertificate.MasterKey,
             publicCertificate.MasterKey,
             password,
-            allowLegacyFormat,
             errors);
         foreach (var storage in privateCertificate.SubKeys)
         {
@@ -53,7 +49,6 @@ public static class PrivateCertificateValidator
                     storage,
                     publicKey,
                     password,
-                    allowLegacyFormat,
                     errors);
             }
         }
@@ -65,7 +60,6 @@ public static class PrivateCertificateValidator
         PrivateKeyStorage storage,
         KeyMaterial publicKey,
         byte[]? password,
-        bool allowLegacyFormat,
         ICollection<ValidationError> errors)
     {
         if (storage.KeyData is not { Length: > 0 })
@@ -76,13 +70,17 @@ public static class PrivateCertificateValidator
             return;
         }
 
-        if (storage.IsEncrypted)
+        if (storage.Encryption is { } encryption)
         {
-            var metadataIsValid = ValidateEncryptedMetadata(
-                storage,
-                allowLegacyFormat,
-                errors);
-            if (password is null || !metadataIsValid)
+            if (!encryption.IsComplete)
+            {
+                errors.Add(new ValidationError(
+                    "private-key.metadata",
+                    $"Encrypted private key '{storage.KeyId}' has incomplete encryption metadata."));
+                return;
+            }
+
+            if (password is null)
             {
                 return;
             }
@@ -92,10 +90,7 @@ public static class PrivateCertificateValidator
         try
         {
             plaintext = storage.IsEncrypted
-                ? KeyWrapper.Decrypt(
-                    CloneStorage(storage),
-                    password!,
-                    allowLegacyFormat)
+                ? KeyWrapper.DecryptCore(storage, password!)
                 : storage.KeyData.ToArray();
             if (!KeyPairValidator.Matches(publicKey, plaintext))
             {
@@ -119,68 +114,5 @@ public static class PrivateCertificateValidator
                 CryptographicOperations.ZeroMemory(plaintext);
             }
         }
-    }
-
-    private static bool ValidateEncryptedMetadata(
-        PrivateKeyStorage storage,
-        bool allowLegacyFormat,
-        ICollection<ValidationError> errors)
-    {
-        var isValid = true;
-        if (storage.FormatVersion is < 0 or > CurrentEnvelopeVersion)
-        {
-            isValid = false;
-            errors.Add(new ValidationError(
-                "private-key.version",
-                $"Private key '{storage.KeyId}' uses an unsupported envelope version."));
-        }
-        else if (storage.FormatVersion == 0 && !allowLegacyFormat)
-        {
-            isValid = false;
-            errors.Add(new ValidationError(
-                "private-key.legacy",
-                $"Private key '{storage.KeyId}' uses a legacy envelope that requires explicit opt-in."));
-        }
-
-        if (storage.Salt is not { Length: > 0 }
-            || storage.Iv is not { Length: > 0 }
-            || (storage.FormatVersion > 0 && storage.Tag is not { Length: > 0 }))
-        {
-            isValid = false;
-            errors.Add(new ValidationError(
-                "private-key.metadata",
-                $"Encrypted private key '{storage.KeyId}' has incomplete encryption metadata."));
-        }
-
-        if (storage.FormatVersion > 0
-            && storage.KdfParameters is not { Count: > 0 })
-        {
-            isValid = false;
-            errors.Add(new ValidationError(
-                "private-key.kdf",
-                $"Encrypted private key '{storage.KeyId}' has no persisted KDF parameters."));
-        }
-
-        return isValid;
-    }
-
-    private static PrivateKeyStorage CloneStorage(PrivateKeyStorage storage)
-    {
-        return new PrivateKeyStorage
-        {
-            KeyId = storage.KeyId,
-            LastAccessed = storage.LastAccessed,
-            FormatVersion = storage.FormatVersion,
-            IsEncrypted = storage.IsEncrypted,
-            KeyData = storage.KeyData.ToArray(),
-            EncryptionAlgorithm = storage.EncryptionAlgorithm,
-            KdfAlgorithm = storage.KdfAlgorithm,
-            KdfParameters = new Dictionary<string, long>(
-                storage.KdfParameters,
-                StringComparer.Ordinal),
-            Iv = storage.Iv.ToArray(),
-            Salt = storage.Salt.ToArray(),
-            Tag = storage.Tag?.ToArray()
-        };
     }
 }

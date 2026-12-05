@@ -5,7 +5,6 @@ namespace Cryptography.Core;
 
 internal sealed class CanonicalReader
 {
-    private const int MaximumByteArrayLength = 16 * 1024 * 1024;
     private const int MaximumStringLength = 1024 * 1024;
 
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
@@ -69,11 +68,32 @@ internal sealed class CanonicalReader
 
     public byte[] ReadBytes()
     {
-        var length = ReadLength(MaximumByteArrayLength, "byte array");
+        var length = ReadLength(CanonicalWriter.MaximumByteArrayLength, "byte array");
         return ReadSpan(length).ToArray();
     }
 
     public byte[]? ReadNullableBytes() => ReadBoolean() ? ReadBytes() : null;
+
+    public Dictionary<string, T> ReadDictionary<T>(int maximumCount, Func<T> readValue)
+    {
+        var count = ReadLength(maximumCount, "dictionary entry count");
+        var values = new Dictionary<string, T>(count, StringComparer.Ordinal);
+        string? previousName = null;
+
+        for (var index = 0; index < count; index++)
+        {
+            var name = ReadString();
+            if (previousName is not null && StringComparer.Ordinal.Compare(previousName, name) >= 0)
+            {
+                throw new FormatException("Canonical dictionary names must be unique and in ordinal order.");
+            }
+
+            values.Add(name, readValue());
+            previousName = name;
+        }
+
+        return values;
+    }
 
     public void EnsureEnd()
     {

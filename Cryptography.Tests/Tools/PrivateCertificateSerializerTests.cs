@@ -10,6 +10,41 @@ namespace Cryptography.Tests.Tools;
 public sealed class PrivateCertificateSerializerTests
 {
     [Fact]
+    public void SerializeAndDeserialize_WithPlaintextKey_ShouldRoundTripPlaintextRecord()
+    {
+        var storage = new PrivateKeyStorage { KeyId = Guid.NewGuid(), KeyData = [1, 2, 3] };
+        var certificate = new PrivateCertificate { CertificateId = Guid.NewGuid(), MasterKey = storage };
+
+        var decoded = PrivateCertificateSerializer.Deserialize(PrivateCertificateSerializer.Serialize(certificate));
+
+        Assert.Equal(storage.KeyData, decoded.MasterKey.KeyData);
+        Assert.Null(decoded.MasterKey.Encryption);
+    }
+
+    [Fact]
+    public void Serialize_WithIncompleteEncryptionMetadata_ShouldReject()
+    {
+        var storage = new PrivateKeyStorage
+        {
+            KeyId = Guid.NewGuid(),
+            KeyData = [1, 2, 3],
+            Encryption = new PrivateKeyEncryption
+            {
+                Algorithm = EncryptionAlgorithms.Aes128Gcm,
+                KdfAlgorithm = DerivationAlgorithms.Pbkdf2Sha256,
+                KdfParameters = new Dictionary<string, long> { ["iterations"] = 100_000 },
+                Salt = [1],
+                Nonce = [2],
+                Tag = []
+            }
+        };
+        var certificate = new PrivateCertificate { CertificateId = Guid.NewGuid(), MasterKey = storage };
+
+        Assert.Throws<ArgumentException>(() => PrivateCertificateSerializer.Serialize(certificate));
+        Assert.Throws<CryptographicException>(() => KeyWrapper.Decrypt(storage, new byte[1]));
+    }
+
+    [Fact]
     public void SerializeAndDeserialize_WithEncryptedKey_ShouldRemainDecryptable()
     {
         var (certificate, privateKey) = CertificateTestData.CreateCertificate("subject");
@@ -38,8 +73,7 @@ public sealed class PrivateCertificateSerializerTests
             try
             {
                 Assert.True(validation.IsValid, string.Join(Environment.NewLine, validation.Errors));
-                Assert.Equal(1, decoded.MasterKey.FormatVersion);
-                Assert.NotEmpty(decoded.MasterKey.KdfParameters);
+                Assert.NotEmpty(Assert.IsType<PrivateKeyEncryption>(decoded.MasterKey.Encryption).KdfParameters);
                 Assert.Equal(privateKey, decrypted);
             }
             finally

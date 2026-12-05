@@ -5,14 +5,21 @@ namespace Cryptography.Core;
 
 internal sealed class CanonicalWriter
 {
-    private const int MaximumByteArrayLength = 16 * 1024 * 1024;
+    internal const int MaximumByteArrayLength = 16 * 1024 * 1024;
     private const int MaximumStringLength = 1024 * 1024;
 
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
 
     private readonly MemoryStream _stream = new();
+    private readonly int _maximumLength;
 
-    public void WriteByte(byte value) => _stream.WriteByte(value);
+    public CanonicalWriter(int maximumLength = int.MaxValue) => _maximumLength = maximumLength;
+
+    public void WriteByte(byte value)
+    {
+        EnsureCapacity(1);
+        _stream.WriteByte(value);
+    }
 
     public void WriteBoolean(bool value) => WriteByte(value ? (byte)1 : (byte)0);
 
@@ -20,17 +27,17 @@ internal sealed class CanonicalWriter
     {
         Span<byte> buffer = stackalloc byte[sizeof(int)];
         BinaryPrimitives.WriteInt32BigEndian(buffer, value);
-        _stream.Write(buffer);
+        WriteRaw(buffer);
     }
 
     public void WriteInt64(long value)
     {
         Span<byte> buffer = stackalloc byte[sizeof(long)];
         BinaryPrimitives.WriteInt64BigEndian(buffer, value);
-        _stream.Write(buffer);
+        WriteRaw(buffer);
     }
 
-    public void WriteGuid(Guid value) => _stream.Write(value.ToByteArray(bigEndian: true));
+    public void WriteGuid(Guid value) => WriteRaw(value.ToByteArray(bigEndian: true));
 
     public void WriteDateTimeOffset(DateTimeOffset value) =>
         WriteInt64(value.ToUniversalTime().Ticks);
@@ -55,7 +62,7 @@ internal sealed class CanonicalWriter
         }
 
         WriteInt32(encoded.Length);
-        _stream.Write(encoded);
+        WriteRaw(encoded);
     }
 
     public void WriteNullableString(string? value)
@@ -77,7 +84,7 @@ internal sealed class CanonicalWriter
         }
 
         WriteInt32(value.Length);
-        _stream.Write(value);
+        WriteRaw(value);
     }
 
     public void WriteNullableBytes(byte[]? value)
@@ -89,5 +96,45 @@ internal sealed class CanonicalWriter
         }
     }
 
+    public void WriteDictionary<T>(
+        IReadOnlyDictionary<string, T> values,
+        int maximumCount,
+        Action<T> writeValue)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Count > maximumCount)
+        {
+            throw new ArgumentException("Canonical dictionary exceeds the supported entry count.", nameof(values));
+        }
+
+        WriteInt32(values.Count);
+        string? previousName = null;
+        foreach (var (name, value) in values.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            if (StringComparer.Ordinal.Equals(previousName, name))
+            {
+                throw new ArgumentException("Canonical dictionary contains a duplicate name.", nameof(values));
+            }
+
+            WriteString(name);
+            writeValue(value);
+            previousName = name;
+        }
+    }
+
     public byte[] ToArray() => _stream.ToArray();
+
+    private void WriteRaw(ReadOnlySpan<byte> value)
+    {
+        EnsureCapacity(value.Length);
+        _stream.Write(value);
+    }
+
+    private void EnsureCapacity(int length)
+    {
+        if (length > _maximumLength - _stream.Length)
+        {
+            throw new ArgumentException("Canonical encoding exceeds the supported size.");
+        }
+    }
 }
