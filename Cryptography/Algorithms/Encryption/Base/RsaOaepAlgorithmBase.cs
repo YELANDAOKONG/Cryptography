@@ -102,7 +102,7 @@ public abstract class RsaOaepAlgorithmBase : IAsymmetricEncryptionAlgorithm
         {
             return cipher.ProcessBlock(cipherText, 0, cipherText.Length);
         }
-        catch (InvalidCipherTextException exception)
+        catch (Exception exception) when (exception is InvalidCipherTextException or DataLengthException)
         {
             throw new CryptographicException("RSA-OAEP decryption failed.", exception);
         }
