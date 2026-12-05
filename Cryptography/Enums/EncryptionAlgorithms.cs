@@ -20,5 +20,16 @@ public enum EncryptionAlgorithms
     Threefish1024Cbc = 14,
     
     ChaCha20Poly1305 = 15,     // IETF Standard (96-bit Nonce)
-    // XChaCha20Poly1305, // Extended (192-bit Nonce)
+    Aes128Ccm = 16,
+    Aes192Ccm = 17,
+    Aes256Ccm = 18,
+    Aes128Ccm8 = 19,
+    Aes128Ctr = 20,
+    Aes192Ctr = 21,
+    Aes256Ctr = 22,
+    Aes128Xts = 23,
+    Aes256Xts = 24,
+    Aes128GcmSiv = 25,
+    Aes256GcmSiv = 26,
+    XChaCha20Poly1305 = 27,
 }

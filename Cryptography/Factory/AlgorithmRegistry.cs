@@ -102,7 +102,10 @@ internal static class AlgorithmRegistry
         var implementation = typeof(TAlgorithm);
         if (!Categories.TryGetValue(value.GetType(), out var category)
             || !(category.Contract.IsAssignableFrom(implementation)
-                || (category.Type == AlgorithmType.Digest && typeof(IExtendableOutputAlgorithm).IsAssignableFrom(implementation)))
+                || (category.Type == AlgorithmType.Digest
+                    && typeof(IExtendableOutputAlgorithm).IsAssignableFrom(implementation))
+                || (category.Type == AlgorithmType.Authentication
+                    && typeof(INonceAuthenticationAlgorithm).IsAssignableFrom(implementation)))
             || !Enum.IsDefined(value.GetType(), value)
             || string.IsNullOrWhiteSpace(identifier))
         {
@@ -127,6 +130,13 @@ internal static class AlgorithmRegistry
         Register<HmacSha3256>(AuthenticationAlgorithms.HmacSha3256, "HMAC/SHA3-256"),
         Register<HmacSha3384>(AuthenticationAlgorithms.HmacSha3384, "HMAC/SHA3-384"),
         Register<HmacSha3512>(AuthenticationAlgorithms.HmacSha3512, "HMAC/SHA3-512"),
+        Register<Aes128Cmac>(AuthenticationAlgorithms.Aes128Cmac, "AES-128-CMAC"),
+        Register<Aes192Cmac>(AuthenticationAlgorithms.Aes192Cmac, "AES-192-CMAC"),
+        Register<Aes256Cmac>(AuthenticationAlgorithms.Aes256Cmac, "AES-256-CMAC"),
+        Register<Aes128Gmac>(AuthenticationAlgorithms.Aes128Gmac, "AES-128-GMAC"),
+        Register<Aes192Gmac>(AuthenticationAlgorithms.Aes192Gmac, "AES-192-GMAC"),
+        Register<Aes256Gmac>(AuthenticationAlgorithms.Aes256Gmac, "AES-256-GMAC"),
+        Register<Poly1305>(AuthenticationAlgorithms.Poly1305, "POLY1305"),
 
         // HKDF SHA-2
         Register<HkdfSha256>(DerivationAlgorithms.HkdfSha256, "HKDF/SHA-256"),
@@ -150,6 +160,7 @@ internal static class AlgorithmRegistry
         // Memory-Hard
         Register<Scrypt>(DerivationAlgorithms.Scrypt, "SCRYPT"),
         Register<Argon2Id>(DerivationAlgorithms.Argon2Id, "ARGON2ID"),
+        Register<Bcrypt>(DerivationAlgorithms.Bcrypt, "BCRYPT"),
 
         Register<Sha256>(DigestAlgorithms.Sha256, "SHA-256"),
         Register<Sha384>(DigestAlgorithms.Sha384, "SHA-384"),
@@ -161,10 +172,15 @@ internal static class AlgorithmRegistry
         Register<Shake256>(DigestAlgorithms.Shake256, "SHAKE-256"),
         Register<CShake128>(DigestAlgorithms.CShake128, "CSHAKE-128"),
         Register<CShake256>(DigestAlgorithms.CShake256, "CSHAKE-256"),
+        Register<Blake2b256>(DigestAlgorithms.Blake2b256, "BLAKE2B-256"),
+        Register<Blake2b512>(DigestAlgorithms.Blake2b512, "BLAKE2B-512"),
+        Register<Blake2s256>(DigestAlgorithms.Blake2s256, "BLAKE2S-256"),
+        Register<Blake3>(DigestAlgorithms.Blake3, "BLAKE3"),
 
         Register<MlKem512>(EncapsulationAlgorithms.MlKem512, "ML-KEM-512"),
         Register<MlKem768>(EncapsulationAlgorithms.MlKem768, "ML-KEM-768"),
         Register<MlKem1024>(EncapsulationAlgorithms.MlKem1024, "ML-KEM-1024"),
+        Register<X25519MlKem768>(EncapsulationAlgorithms.X25519MlKem768, "X25519MLKEM768"),
 
         Register<Base64>(EncodingAlgorithms.Base64, "BASE64"),
 
@@ -184,6 +200,18 @@ internal static class AlgorithmRegistry
         Register<Threefish512Cbc>(EncryptionAlgorithms.Threefish512Cbc, "THREEFISH-512-CBC"),
         Register<Threefish1024Cbc>(EncryptionAlgorithms.Threefish1024Cbc, "THREEFISH-1024-CBC"),
         Register<ChaCha20Poly1305>(EncryptionAlgorithms.ChaCha20Poly1305, "CHACHA20-POLY1305"),
+        Register<Aes128Ccm>(EncryptionAlgorithms.Aes128Ccm, "AES-128-CCM"),
+        Register<Aes192Ccm>(EncryptionAlgorithms.Aes192Ccm, "AES-192-CCM"),
+        Register<Aes256Ccm>(EncryptionAlgorithms.Aes256Ccm, "AES-256-CCM"),
+        Register<Aes128Ccm8>(EncryptionAlgorithms.Aes128Ccm8, "AES-128-CCM-8"),
+        Register<Aes128Ctr>(EncryptionAlgorithms.Aes128Ctr, "AES-128-CTR"),
+        Register<Aes192Ctr>(EncryptionAlgorithms.Aes192Ctr, "AES-192-CTR"),
+        Register<Aes256Ctr>(EncryptionAlgorithms.Aes256Ctr, "AES-256-CTR"),
+        Register<Aes128Xts>(EncryptionAlgorithms.Aes128Xts, "AES-128-XTS"),
+        Register<Aes256Xts>(EncryptionAlgorithms.Aes256Xts, "AES-256-XTS"),
+        Register<Aes128GcmSiv>(EncryptionAlgorithms.Aes128GcmSiv, "AES-128-GCM-SIV"),
+        Register<Aes256GcmSiv>(EncryptionAlgorithms.Aes256GcmSiv, "AES-256-GCM-SIV"),
+        Register<XChaCha20Poly1305>(EncryptionAlgorithms.XChaCha20Poly1305, "XCHACHA20-POLY1305"),
 
         Register<Rsa2048OaepSha256>(AsymmetricEncryptionAlgorithms.Rsa2048OaepSha256, "RSA-2048-OAEP/SHA-256"),
         Register<Rsa3072OaepSha256>(AsymmetricEncryptionAlgorithms.Rsa3072OaepSha256, "RSA-3072-OAEP/SHA-256"),
@@ -198,6 +226,11 @@ internal static class AlgorithmRegistry
         Register<EcdhSecp256K1>(ExchangeAlgorithms.EcdhSecp256K1, "ECDH-SECP256K1"),
         Register<X25519>(ExchangeAlgorithms.X25519, "X25519"),
         Register<X448>(ExchangeAlgorithms.X448, "X448"),
+        Register<Ffdhe2048>(ExchangeAlgorithms.Ffdhe2048, "FFDHE-2048"),
+        Register<Ffdhe3072>(ExchangeAlgorithms.Ffdhe3072, "FFDHE-3072"),
+        Register<Ffdhe4096>(ExchangeAlgorithms.Ffdhe4096, "FFDHE-4096"),
+        Register<Ffdhe6144>(ExchangeAlgorithms.Ffdhe6144, "FFDHE-6144"),
+        Register<Ffdhe8192>(ExchangeAlgorithms.Ffdhe8192, "FFDHE-8192"),
 
         Register<Ed25519>(SignatureAlgorithms.Ed25519, "ED25519"),
         Register<Ed448>(SignatureAlgorithms.Ed448, "ED448"),

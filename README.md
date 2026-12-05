@@ -18,15 +18,16 @@ dotnet add reference ../Cryptography/Cryptography.csproj
 
 | Category | Algorithms |
 | --- | --- |
-| Message authentication | HMAC-SHA-2, HMAC-SHA-3, KMAC128, KMAC256 |
+| Message authentication | HMAC-SHA-2, HMAC-SHA-3, KMAC128, KMAC256, AES-CMAC, AES-GMAC, Poly1305 |
 | Key derivation | HKDF-SHA-2, HKDF-SHA-3, KMAC-KDF |
 | Password-based key derivation | PBKDF2, scrypt, Argon2id |
-| Hashing and extendable output | SHA-2, SHA-3, SHAKE, cSHAKE |
-| Symmetric encryption | AES-GCM and AES-CBC, Twofish-GCM and Twofish-CBC, Threefish-CBC, ChaCha20-Poly1305 |
+| Password hashing | bcrypt |
+| Hashing and extendable output | SHA-2, SHA-3, SHAKE, cSHAKE, BLAKE2b, BLAKE2s, BLAKE3 |
+| Symmetric encryption | AES-GCM, AES-CBC, AES-CCM, AES-CTR, AES-XTS, AES-GCM-SIV, Twofish-GCM, Twofish-CBC, Threefish-CBC, ChaCha20-Poly1305, XChaCha20-Poly1305 |
 | Asymmetric encryption | RSA-OAEP with SHA-256 and 2048-, 3072-, or 4096-bit keys |
 | Digital signatures | Ed25519, Ed448, ECDSA, RSA PKCS #1 v1.5, RSA-PSS, ML-DSA, FN-DSA, SLH-DSA, HashSLH-DSA |
-| Key exchange | ECDH over NIST and Brainpool curves and secp256k1, X25519, X448 |
-| Key encapsulation | ML-KEM-512, ML-KEM-768, ML-KEM-1024 |
+| Key exchange | ECDH over NIST and Brainpool curves and secp256k1, X25519, X448, FFDHE-2048/3072/4096/6144/8192 |
+| Key encapsulation | ML-KEM-512, ML-KEM-768, ML-KEM-1024, X25519MLKEM768 |
 | Encoding | Base64 |
 
 Every algorithm implements `IAlgorithm` and exposes its category and string identifier.
@@ -35,6 +36,26 @@ Every algorithm implements `IAlgorithm` and exposes its category and string iden
 AlgorithmType Type { get; }
 string Identifier { get; }
 ```
+
+### Algorithm parameters
+
+The factory uses the defaults shown below. Use the concrete APIs for custom parameters.
+
+| Algorithm | Factory configurations and configurable parameters |
+| --- | --- |
+| BLAKE2 | `BLAKE2B-256`, `BLAKE2B-512`, and `BLAKE2S-256`. Sequential hashing supports 1–64 output bytes for BLAKE2b and 1–32 for BLAKE2s, optional keys up to the same limits, and optional salt and personalization of 16 bytes for BLAKE2b or 8 bytes for BLAKE2s. |
+| BLAKE3 | `BLAKE3` defaults to an unkeyed 32-byte digest. It also supports caller-selected positive output lengths, a keyed mode with a 32-byte key, and a derivation context. |
+| AES-CMAC and AES-GMAC | Registered with 128-, 192-, and 256-bit AES keys and 16-byte default tags. CMAC accepts 8–16 tag bytes. GMAC requires a unique 12-byte nonce for each key and accepts 12–16 tag bytes. |
+| Poly1305 | `POLY1305` requires a 32-byte one-time key and returns a 16-byte tag. Use each key for only one message. |
+| bcrypt | `BCRYPT` emits a `$2b$` hash with a 16-byte salt. The factory defaults to cost 12 and caps verification at 16. `Bcrypt` accepts a configurable cap from 4 to 31, optional caller-supplied salt, and verifies `$2a$`, `$2b$`, and `$2y$`. The password must fit in 72 UTF-8 bytes. |
+| AES-CCM | Registered with 128-, 192-, and 256-bit keys, a 12-byte nonce, and a 16-byte tag. `AES-128-CCM-8` has an 8-byte tag. The concrete AES-CCM classes accept 7–13 nonce bytes and even tag lengths of 4–16 bytes. A 13-byte nonce limits each message to 65,535 bytes. |
+| AES-CTR | Registered with 128-, 192-, and 256-bit keys. Each operation takes a 16-byte initial counter block and increments it as a big-endian integer. Counter blocks must never repeat under the same key. |
+| AES-XTS | `AES-128-XTS` and `AES-256-XTS` take distinct AES keys concatenated in data-key then tweak-key order, for combined lengths of 32 and 64 bytes. Each call takes a 16-byte tweak and handles a single 16-byte to 16 MiB storage data unit, including a partial final block. |
+| AES-GCM-SIV and XChaCha20-Poly1305 | AES-GCM-SIV takes a 128- or 256-bit key and a 12-byte nonce. XChaCha20-Poly1305 takes a 256-bit key and a 24-byte nonce. Both use a 16-byte tag. |
+| FFDHE | All five RFC 7919 groups accept DER-encoded keys and return the shared secret as a fixed-width big-endian integer with the width of the group modulus. |
+| X25519MLKEM768 | The TLS 1.3 primitive uses RFC 10024 ordering for its 1,216-byte client share, 1,120-byte server share, and 64-byte shared secret. The library stores the private key as a 64-byte ML-KEM seed followed by a 32-byte X25519 private key. |
+
+The AES-CCM, AES-GCM-SIV, and XChaCha20-Poly1305 stream overloads buffer one message. Decryption writes plaintext only after authentication succeeds. Preserve the selected nonce and tag sizes when storing ciphertext produced with a custom CCM configuration.
 
 ## Quick start
 
@@ -299,7 +320,7 @@ if (!result.IsValid)
 
 A certificate fingerprint covers the canonical certificate payload, excluding the signature collection. Certificate signatures cover the same payload plus signature metadata. Changing the subject, validity period, `Level`, public keys, key usage, or extensions invalidates the original fingerprint and signatures.
 
-Algorithms with finalized key formats supported by the underlying library use ASN.1 DER `SubjectPublicKeyInfo` for public keys and `PrivateKeyInfo` for private keys. `KeyId` links stored private keys to their public `KeyMaterial`. The experimental FN-DSA implementation uses raw Falcon public keys and a versioned, parameter-tagged private key format specific to this library. Both encodings may change as the standard or underlying implementation evolves.
+The standard key wrappers generally use ASN.1 DER `SubjectPublicKeyInfo` for public keys and `PrivateKeyInfo` for private keys. X25519MLKEM768 uses the raw TLS client share and private-key format described above. `KeyId` links stored private keys to their public `KeyMaterial`. The experimental FN-DSA implementation uses raw Falcon public keys and a versioned, parameter-tagged private key format specific to this library. The FN-DSA encodings may change as the standard or underlying implementation evolves.
 
 ## Algorithm interfaces
 
@@ -308,16 +329,20 @@ Algorithms with finalized key formats supported by the underlying library use AS
 | `IEncryptionAlgorithm` | Marker interface for encryption algorithms. |
 | `ISymmetricEncryptionAlgorithm` | Fixed key size and key generation. |
 | `ICbcEncryptionAlgorithm` | CBC encryption with an IV. |
+| `ICtrEncryptionAlgorithm` | CTR encryption with a caller-supplied initial counter block. |
+| `IXtsEncryptionAlgorithm` | XTS encryption of one storage data unit with a caller-supplied tweak. |
 | `IAuthenticatedEncryptionAlgorithm` | AEAD with a nonce, authentication tag, and optional associated data. |
 | `IAsymmetricEncryptionAlgorithm` | Key-pair generation, maximum plaintext size, encryption, and decryption. |
 | `IKeyDerivationAlgorithm` | Derivation from input key material with optional salt and context. |
 | `IPasswordDerivationAlgorithm` | Password-based derivation with a required salt and a default salt length. |
+| `IPasswordHashAlgorithm` | Password hashing and verification using the encoded hash. |
+| `INonceAuthenticationAlgorithm` | Message authentication with a caller-supplied nonce. |
 | `IDigestAlgorithm` | Fixed-length digests. |
 | `IExtendableOutputAlgorithm` | SHAKE and cSHAKE with a caller-specified output length. |
 
 ## Security considerations
 
-- Prefer AEAD, such as AES-GCM or ChaCha20-Poly1305. CBC requires a separate authentication mechanism for integrity.
+- Prefer AEAD, such as AES-GCM or ChaCha20-Poly1305. CBC and CTR require a separate authentication mechanism for integrity. XTS provides confidentiality for storage data units.
 - Use a unique nonce for every GCM or ChaCha20-Poly1305 encryption with the same key.
 - Keep RSA-OAEP input within `MaxPlaintextSizeBytes`. Use RSA keys of at least 2048 bits for new applications. RSA-1024 signature suites are available for legacy compatibility. [RFC 8017](https://www.rfc-editor.org/info/rfc8017/), [NIST SP 800-131A Rev. 2](https://csrc.nist.gov/pubs/sp/800/131/a/r2/final)
 - Treat the current experimental FN-DSA key encodings as library-specific. [NIST FIPS 206 project update](https://csrc.nist.gov/presentations/2025/fips-206-fn-dsa-falcon)

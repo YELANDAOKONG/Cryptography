@@ -14,4 +14,11 @@ public enum AuthenticationAlgorithms
     HmacSha3256,
     HmacSha3384,
     HmacSha3512,
+    Aes128Cmac,
+    Aes192Cmac,
+    Aes256Cmac,
+    Aes128Gmac,
+    Aes192Gmac,
+    Aes256Gmac,
+    Poly1305,
 }

@@ -30,4 +30,5 @@ public enum DerivationAlgorithms
     // Memory-Hard Algorithms
     Scrypt = 14,
     Argon2Id = 15,
+    Bcrypt = 16,
 }

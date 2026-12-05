@@ -13,4 +13,8 @@ public enum DigestAlgorithms
     Shake256 = 7,
     CShake128 = 8,
     CShake256 = 9,
+    Blake2b256 = 10,
+    Blake2b512 = 11,
+    Blake2s256 = 12,
+    Blake3 = 13,
 }
